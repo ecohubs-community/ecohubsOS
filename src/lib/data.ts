@@ -24,7 +24,6 @@ import Wayfinder from './apps/wayfinder/Wayfinder.svelte';
 import WayfinderFavicon from './assets/icons/wayfinder.svg';
 import VotingFavicon from './assets/icons/voting.svg';
 import ForumFavicon from './assets/icons/forum.svg';
-import BlueprintFavicon from './assets/icons/blueprint.svg';
 import PuckstackFavicon from './assets/icons/puckstack.svg';
 import NewsletterFavicon from './assets/icons/newsletter.svg';
 import MembersFavicon from './assets/icons/members.svg';
@@ -114,22 +113,6 @@ export const APPS: AppDefinition[] = [
 			'Vote once you reach member status (Offcoin Level 1)',
 			'Proposals are created by stewards — bring ideas via Discord',
 			'Read voter reasons and outcomes for past decisions'
-		]
-	},
-	{
-		id: 'blueprint',
-		name: 'Blueprint Admin',
-		icon: BlueprintFavicon,
-		category: 'social',
-		url: 'https://blueprint.ecohubs.community/admin',
-		description: 'Create the future together.',
-		requires: 'blueprint.admin',
-		helpItems: [
-			'You will need a free github.com account to access the Blueprint Admin panel',
-			'Share and collaborate on the ecohubs blueprint for regenerative communities',
-			'Create and edit blueprint articles for sustainable living',
-			'Explore blueprint articles from other community members',
-			'Contribute to building sustainable solutions'
 		]
 	},
 	{
