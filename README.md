@@ -37,6 +37,39 @@ You can preview the production build with `npm run preview`.
 
 > To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
 
+## Wayfinder videos
+
+The Wayfinder's video files are **not in git** (`/static/videos/` is ignored) and
+are **not part of the build**. In production nginx serves them straight from the
+app's persistent data folder:
+
+```
+/var/www/vhosts/ecohubs.community/os.ecohubs.community/data/videos/wayfinder/
+```
+
+The rule lives in Plesk under the domain's **Apache & nginx Settings → Additional
+nginx directives** (on disk:
+`/var/www/vhosts/system/os.ecohubs.community/conf/vhost_nginx.conf`):
+
+```nginx
+location ^~ /videos/wayfinder/ {
+    alias /var/www/vhosts/ecohubs.community/os.ecohubs.community/data/videos/wayfinder/;
+    add_header Cache-Control "public, max-age=86400";
+    access_log off;
+}
+```
+
+**Adding or replacing a video** is a manual step alongside the code change:
+
+1. Add the entry to `src/lib/wayfinder/videos.ts` with `src: '/videos/wayfinder/<name>.mp4'`.
+2. Copy the file into the folder above and give it to the site user
+   (`chown ecohubs.community_0muykda3vgy:psacln <name>.mp4`).
+3. Check that `curl -I https://os.ecohubs.community/videos/wayfinder/<name>.mp4` returns `200`.
+
+Browsers cache these files for a day, so a changed video should get a new file
+name instead of overwriting the old one. For local development, put the files in
+`static/videos/wayfinder/`.
+
 ## Safe onboarding roles
 
 This app supports two Safe onboarding modes:
