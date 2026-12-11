@@ -15,6 +15,13 @@
 	const WATCHED_THRESHOLD = 0.9;
 
 	let videoEl: HTMLVideoElement | null = $state(null);
+	/**
+	 * The video whose file failed to load. Keyed by id rather than a boolean so
+	 * switching to another video clears it without anyone having to remember to.
+	 * The files live on the server outside the build (see README), so a missing
+	 * upload shows up here instead of as a silent black box.
+	 */
+	let failedId = $state<string | null>(null);
 	let activeTag = $state<string | null>(null);
 	let justCompletedId = $state<string | null>(null);
 	/**
@@ -94,6 +101,11 @@
 		if (currentTime / duration >= WATCHED_THRESHOLD) markWatched(selected);
 	}
 
+	function retryLoad() {
+		failedId = null;
+		videoEl?.load();
+	}
+
 	// Safety net: if the member plays straight to the end, mark it regardless of
 	// how the threshold sampling landed.
 	function handleEnded() {
@@ -168,7 +180,9 @@
 		<!-- Player + detail -->
 		<div class="flex min-w-0 flex-col gap-4 p-4 lg:flex-1 lg:overflow-y-auto">
 			{#if selected}
-				<div class="overflow-hidden rounded-2xl border border-white/10 bg-black shadow-2xl">
+				<div
+					class="relative overflow-hidden rounded-2xl border border-white/10 bg-black shadow-2xl"
+				>
 					<!-- svelte-ignore a11y_media_has_caption -->
 					<video
 						bind:this={videoEl}
@@ -179,7 +193,24 @@
 						class="aspect-video w-full bg-black"
 						ontimeupdate={handleTimeUpdate}
 						onended={handleEnded}
+						onerror={() => (failedId = selected.id)}
 					></video>
+					{#if failedId === selected.id}
+						<div
+							role="alert"
+							class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/90 p-6 text-center"
+						>
+							<Icon icon="tabler:video-off" class="h-8 w-8 text-white/40" />
+							<p class="text-sm text-white/70">This video didn't load.</p>
+							<button
+								type="button"
+								onclick={retryLoad}
+								class="rounded-full border border-white/20 px-3 py-1.5 text-xs text-white/80 transition-colors hover:border-white/40 hover:text-white"
+							>
+								Try again
+							</button>
+						</div>
+					{/if}
 				</div>
 
 				<div class="flex flex-col gap-2">
