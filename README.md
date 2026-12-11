@@ -37,6 +37,30 @@ You can preview the production build with `npm run preview`.
 
 > To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
 
+## Deploying
+
+Production runs on the Plesk server under Passenger. **A push to `main` deploys
+itself**, usually within a minute:
+
+1. A GitHub webhook tells Plesk about the push.
+2. Plesk pulls `main` into `/var/www/vhosts/ecohubs.community/os.ecohubs.community`.
+3. Plesk's deployment action runs [`scripts/deploy.sh`](scripts/deploy.sh):
+   `pnpm install --frozen-lockfile`, `pnpm build`, then `touch tmp/restart.txt`.
+
+Pushes to other branches also reach Plesk, but the script sees that `main`
+hasn't moved and does nothing. If install or build fails, the app is not
+restarted and keeps running the previous version.
+
+- **Log:** `logs/deploy.log` in the app folder. Plesk also shows the last run
+  under the domain's **Git** page.
+- **Rebuild by hand** (as the site user, in the app folder):
+  `FORCE=1 bash scripts/deploy.sh`
+- **Database migrations are not automatic.** Apply them by hand with
+  `sqlite3 -bail` (see the header of `drizzle/0002_*.sql`) **before** pushing
+  the code that needs them.
+- `.env`, `local.db` and `data/` live only on the server and are never
+  touched by a deploy.
+
 ## Wayfinder videos
 
 The Wayfinder's video files are **not in git** (`/static/videos/` is ignored) and
