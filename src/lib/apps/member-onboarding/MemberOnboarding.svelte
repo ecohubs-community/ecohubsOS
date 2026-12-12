@@ -23,7 +23,6 @@
 	let loading = $state(true);
 	let error = $state<string | null>(null);
 	let selectedId = $state<string | null>(null);
-	let backfilling = $state(false);
 	let notice = $state<string | null>(null);
 
 	let drafts = $state<DraftEmail[]>([]);
@@ -101,18 +100,6 @@
 			error = e instanceof Error ? e.message : 'Could not load the board';
 		} finally {
 			loading = false;
-		}
-	}
-
-	async function backfill() {
-		if (backfilling) return;
-		backfilling = true;
-		try {
-			await fetch('/api/admin/onboarding-backfill', { method: 'POST' });
-			await load();
-			badges.refresh();
-		} finally {
-			backfilling = false;
 		}
 	}
 
@@ -194,18 +181,6 @@
 
 <div class="space-y-6">
 	<div class="flex flex-wrap items-center justify-end gap-2">
-		{#if auth.isAdmin}
-			<button
-				type="button"
-				onclick={backfill}
-				disabled={backfilling}
-				class="btn-secondary"
-				title="Create cards for members who were accepted before this board existed"
-			>
-				<Icon icon="tabler:database-import" class="h-4 w-4 {backfilling ? 'animate-pulse' : ''}" />
-				Add existing members
-			</button>
-		{/if}
 		<button type="button" onclick={load} class="btn-secondary">
 			<Icon icon="tabler:refresh" class="h-4 w-4 {loading ? 'animate-spin' : ''}" />
 			Refresh
@@ -276,11 +251,6 @@
 		<div class="card flex flex-col items-center gap-2 px-6 py-12 text-center">
 			<Icon icon="tabler:users-group" class="h-10 w-10 text-stone-300" />
 			<p class="text-sm text-stone-600">Nobody is being onboarded right now.</p>
-			{#if auth.isAdmin}
-				<p class="text-sm text-stone-500">
-					Use “Add existing members” to bring in people who were accepted earlier.
-				</p>
-			{/if}
 		</div>
 	{:else}
 		<!-- On phones the columns stack; from md up they sit side by side and
