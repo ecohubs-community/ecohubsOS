@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { ALL_NAV, canSee } from '$lib/nav';
+import { ADMIN_NAV, ALL_NAV, canSee } from '$lib/nav';
 import { currentRole, getMemberContext } from '$lib/server/membership';
 
 /**
@@ -16,12 +16,15 @@ export function guardPage(id: string, locals: App.Locals): void {
 	if (!locals.user) redirect(303, '/login');
 
 	if (!canSee(item, getMemberContext(locals), currentRole(locals))) {
+		const forAdmins = ADMIN_NAV.includes(item);
 		const forOrg = item.href.startsWith('/org');
 		error(
 			403,
-			forOrg
-				? 'This page is part of the EcoHubs Organization, for stewards and admins.'
-				: `You don't have access to ${item.label} yet.`
+			forAdmins
+				? 'This page is part of the EcoHubs Organization, for admins.'
+				: forOrg
+					? 'This page is part of the EcoHubs Organization, for stewards and admins.'
+					: `You don't have access to ${item.label} yet.`
 		);
 	}
 }

@@ -54,39 +54,60 @@
 		return inFuture ? `in ${value}` : `${value} ago`;
 	}
 
-	function statusLabel(p: ProposalListRow): { text: string; color: string } {
-		if (p.status === 'deliberating') return { text: 'Deliberating', color: 'amber' };
-		if (p.status === 'active') return { text: 'Voting open', color: 'indigo' };
-		if (p.status === 'ratifying') return { text: 'Ratifying', color: 'sky' };
-		if (p.status === 'ratified') return { text: 'Ratified', color: 'emerald' };
-		if (p.status === 'withdrawn') return { text: 'Withdrawn', color: 'gray' };
+	/**
+	 * Status label and its `.tag` colors. Voting open is the one a member can
+	 * act on, so it is the only filled one; the rest follow the status colors
+	 * (emerald good, amber waiting, rose failed, stone neutral).
+	 */
+	function statusLabel(p: ProposalListRow): { text: string; cls: string } {
+		const GOOD = 'bg-emerald-100 text-ecohubs-dark';
+		const WAIT = 'bg-amber-100 text-amber-900';
+		const BAD = 'bg-rose-100 text-rose-800';
+		const NEUTRAL = 'bg-stone-200 text-stone-700';
+		if (p.status === 'deliberating') return { text: 'Deliberating', cls: WAIT };
+		if (p.status === 'active') return { text: 'Voting open', cls: 'bg-ecohubs-dark text-white' };
+		if (p.status === 'ratifying') return { text: 'Ratifying', cls: WAIT };
+		if (p.status === 'ratified') return { text: 'Ratified', cls: GOOD };
+		if (p.status === 'withdrawn') return { text: 'Withdrawn', cls: NEUTRAL };
 		// closed
-		if (p.result === 'approved') return { text: 'Approved', color: 'emerald' };
-		if (p.result === 'rejected') return { text: 'Rejected', color: 'rose' };
-		if (p.result === 'needs_review') return { text: 'Needs Review', color: 'amber' };
-		if (p.result === 'tied') return { text: 'Tied (failed)', color: 'rose' };
-		return { text: 'Closed', color: 'gray' };
+		if (p.result === 'approved') return { text: 'Approved', cls: GOOD };
+		if (p.result === 'rejected') return { text: 'Rejected', cls: BAD };
+		if (p.result === 'needs_review') return { text: 'Needs review', cls: WAIT };
+		if (p.result === 'tied') return { text: 'Tied (failed)', cls: BAD };
+		return { text: 'Closed', cls: NEUTRAL };
 	}
+
+	const TAB =
+		'inline-flex h-10 items-center rounded-full border px-4 text-sm font-medium transition-colors';
+	const TAB_ON = 'border-ecohubs-dark bg-ecohubs-dark text-white';
+	const TAB_OFF = 'border-stone-300 bg-white text-stone-800 hover:border-ecohubs-dark';
 </script>
 
-<div class="list-root">
-	<div class="header">
-		<div class="tabs">
+<div class="flex flex-col gap-5">
+	<div class="flex flex-wrap items-center justify-between gap-3">
+		<div class="flex gap-2" role="group" aria-label="Which proposals">
 			<button
-				class="tab"
-				class:active={statusTab === 'active'}
+				type="button"
+				class="{TAB} {statusTab === 'active' ? TAB_ON : TAB_OFF}"
+				aria-pressed={statusTab === 'active'}
 				onclick={() => onTabChange('active')}
 			>
 				Active
 			</button>
-			<button class="tab" class:active={statusTab === 'past'} onclick={() => onTabChange('past')}>
+			<button
+				type="button"
+				class="{TAB} {statusTab === 'past' ? TAB_ON : TAB_OFF}"
+				aria-pressed={statusTab === 'past'}
+				onclick={() => onTabChange('past')}
+			>
 				Past
 			</button>
 		</div>
 
-		<div class="filters">
+		<div class="flex flex-wrap items-center gap-2">
 			<select
-				class="filter-select"
+				class="field w-auto py-2 pr-9 text-sm"
+				aria-label="Filter by type"
 				value={typeFilter}
 				onchange={(e) =>
 					onTypeChange((e.currentTarget as HTMLSelectElement).value as Props['typeFilter'])}
@@ -98,66 +119,83 @@
 			</select>
 
 			<select
-				class="filter-select"
+				class="field w-auto py-2 pr-9 text-sm"
+				aria-label="Filter by tag"
 				value={tagFilter}
 				onchange={(e) => onTagChange((e.currentTarget as HTMLSelectElement).value)}
 			>
 				<option value="">All tags</option>
-				{#each availableTags as tag}
+				{#each availableTags as tag (tag)}
 					<option value={tag}>{tag}</option>
 				{/each}
 			</select>
 
-			<button class="icon-btn" onclick={onRefresh} title="Refresh">
+			<button
+				type="button"
+				class="inline-flex h-10 w-10 items-center justify-center rounded-full border border-stone-300 bg-white text-stone-600 transition-colors hover:border-ecohubs-dark hover:text-ecohubs-dark"
+				onclick={onRefresh}
+				title="Refresh"
+				aria-label="Refresh"
+			>
 				<Icon icon="tabler:refresh" class="h-4 w-4" />
 			</button>
 
-			<button class="btn-primary" onclick={canAuthor ? onNew : onProposeBlocked}>
+			<button type="button" class="btn-primary" onclick={canAuthor ? onNew : onProposeBlocked}>
 				<Icon icon="tabler:plus" class="h-4 w-4" />
-				New Proposal
+				New proposal
 			</button>
 		</div>
 	</div>
 
 	{#if error}
-		<div class="error-banner">{error}</div>
+		<div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+			{error}
+		</div>
 	{/if}
 
 	{#if isLoading}
-		<div class="empty-state">Loading proposals…</div>
+		<div class="card px-6 py-10 text-center text-sm text-stone-500">Loading proposals…</div>
 	{:else if proposals.length === 0}
-		<div class="empty-state">
+		<div class="card px-6 py-10 text-center text-sm text-stone-500">
 			{statusTab === 'active' ? 'No active proposals.' : 'No past proposals.'}
 		</div>
 	{:else}
-		<ul class="proposal-list">
+		<ul class="flex flex-col gap-3">
 			{#each proposals as p (p.id)}
 				{@const label = statusLabel(p)}
 				<li>
-					<button class="proposal-row" onclick={() => onSelect(p.id)}>
-						<div class="row-main">
-							<div class="row-title">
-								<span class="title">{p.title}</span>
+					<button
+						type="button"
+						class="card flex w-full flex-col gap-3 p-4 text-left transition-colors hover:border-ecohubs-primary/50 sm:flex-row sm:items-start sm:justify-between sm:gap-6 sm:p-5"
+						onclick={() => onSelect(p.id)}
+					>
+						<div class="flex min-w-0 flex-1 flex-col gap-2">
+							<div class="flex flex-wrap items-center gap-2">
+								<span class="font-serif text-lg leading-snug font-medium text-ecohubs-text"
+									>{p.title}</span
+								>
 								{#if p.userHasVoted}
-									<span class="voted-pill">
+									<span class="tag gap-1 bg-emerald-100 text-ecohubs-dark">
 										<Icon icon="tabler:check" class="h-3 w-3" />
-										voted
+										Voted
 									</span>
 								{/if}
 							</div>
-							<div class="row-meta">
-								<span class="type-pill type-{p.type}">{p.type}</span>
-								{#each p.tags.slice(0, 4) as tag}
-									<span class="tag-pill">#{tag}</span>
+							<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+								<span class="tag border border-stone-200 bg-white text-stone-700">{p.type}</span>
+								{#each p.tags.slice(0, 4) as tag (tag)}
+									<span class="font-mono text-[11px] text-stone-500">#{tag}</span>
 								{/each}
 								{#if p.tags.length > 4}
-									<span class="tag-pill">+{p.tags.length - 4}</span>
+									<span class="font-mono text-[11px] text-stone-500">+{p.tags.length - 4}</span>
 								{/if}
 							</div>
 						</div>
-						<div class="row-side">
-							<span class="status-pill status-{label.color}">{label.text}</span>
-							<span class="row-time">
+						<div
+							class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 sm:flex-col sm:items-end sm:gap-1.5"
+						>
+							<span class="tag {label.cls}">{label.text}</span>
+							<span class="text-xs text-stone-500">
 								{#if p.status === 'deliberating'}
 									opens {formatRelative(p.voteOpensAt)}
 								{:else if p.status === 'active'}
@@ -169,7 +207,7 @@
 								{/if}
 							</span>
 							{#if p.status !== 'deliberating'}
-								<span class="row-votes">
+								<span class="inline-flex items-center gap-1 font-mono text-[11px] text-stone-600">
 									<Icon icon="tabler:users" class="h-3 w-3" />
 									{p.votesTotal}
 									{p.votesTotal === 1 ? 'vote' : 'votes'}
@@ -182,226 +220,3 @@
 		</ul>
 	{/if}
 </div>
-
-<style>
-	.list-root {
-		display: flex;
-		flex-direction: column;
-		gap: 1rem;
-		padding: 1rem 1.2rem 1.4rem;
-	}
-	.header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 0.8rem;
-	}
-	.tabs {
-		display: flex;
-		gap: 0.3rem;
-		background: rgba(0, 0, 0, 0.25);
-		border: 1px solid rgba(255, 255, 255, 0.08);
-		border-radius: 9px;
-		padding: 0.2rem;
-	}
-	.tab {
-		background: transparent;
-		border: none;
-		color: rgba(255, 255, 255, 0.6);
-		padding: 0.4rem 0.9rem;
-		border-radius: 7px;
-		cursor: pointer;
-		font-size: 0.85rem;
-		font-weight: 500;
-	}
-	.tab.active {
-		color: white;
-		background: rgba(99, 102, 241, 0.25);
-	}
-	.filters {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-	.filter-select {
-		background: rgba(0, 0, 0, 0.25);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		color: white;
-		padding: 0.4rem 0.6rem;
-		border-radius: 8px;
-		font-size: 0.85rem;
-	}
-	.icon-btn {
-		background: rgba(255, 255, 255, 0.05);
-		border: 1px solid rgba(255, 255, 255, 0.08);
-		color: rgba(255, 255, 255, 0.7);
-		padding: 0.4rem;
-		border-radius: 8px;
-		cursor: pointer;
-	}
-	.icon-btn:hover {
-		color: white;
-		background: rgba(255, 255, 255, 0.1);
-	}
-	.btn-primary {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		background: rgb(99, 102, 241);
-		color: white;
-		border: none;
-		padding: 0.5rem 0.9rem;
-		border-radius: 8px;
-		font-size: 0.85rem;
-		font-weight: 500;
-		cursor: pointer;
-	}
-	.btn-primary:hover {
-		background: rgb(79, 82, 221);
-	}
-	.error-banner {
-		padding: 0.6rem 0.9rem;
-		background: rgba(239, 68, 68, 0.12);
-		border: 1px solid rgba(239, 68, 68, 0.3);
-		border-radius: 8px;
-		color: #fca5a5;
-		font-size: 0.85rem;
-	}
-	.empty-state {
-		padding: 2rem 0;
-		text-align: center;
-		color: rgba(255, 255, 255, 0.4);
-		font-style: italic;
-	}
-	.proposal-list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-	.proposal-row {
-		width: 100%;
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 1rem;
-		padding: 0.85rem 1rem;
-		background: rgba(255, 255, 255, 0.03);
-		border: 1px solid rgba(255, 255, 255, 0.07);
-		border-radius: 10px;
-		text-align: left;
-		cursor: pointer;
-		color: inherit;
-	}
-	.proposal-row:hover {
-		background: rgba(255, 255, 255, 0.06);
-		border-color: rgba(255, 255, 255, 0.14);
-	}
-	.row-main {
-		flex: 1;
-		min-width: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.4rem;
-	}
-	.row-title {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		flex-wrap: wrap;
-	}
-	.title {
-		font-weight: 500;
-		font-size: 0.95rem;
-		color: rgba(255, 255, 255, 0.95);
-	}
-	.row-meta {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.35rem;
-	}
-	.row-side {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-		gap: 0.35rem;
-		flex-shrink: 0;
-	}
-	.row-time {
-		font-size: 0.75rem;
-		color: rgba(255, 255, 255, 0.45);
-	}
-	.row-votes {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-		font-size: 0.75rem;
-		font-weight: 500;
-		color: rgba(255, 255, 255, 0.7);
-	}
-	.type-pill,
-	.tag-pill,
-	.status-pill,
-	.voted-pill {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.2rem;
-		padding: 0.1rem 0.5rem;
-		border-radius: 999px;
-		font-size: 0.7rem;
-		font-weight: 500;
-		text-transform: capitalize;
-	}
-	.type-pill {
-		background: rgba(255, 255, 255, 0.06);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		color: rgba(255, 255, 255, 0.75);
-	}
-	.type-operational {
-		color: #93c5fd;
-	}
-	.type-strategic {
-		color: #c4b5fd;
-	}
-	.type-constitutional {
-		color: #fca5a5;
-	}
-	.tag-pill {
-		background: rgba(99, 102, 241, 0.1);
-		color: rgba(199, 210, 254, 0.85);
-	}
-	.voted-pill {
-		background: rgba(34, 197, 94, 0.15);
-		color: #86efac;
-	}
-	.status-pill {
-		text-transform: none;
-	}
-	.status-amber {
-		background: rgba(251, 191, 36, 0.15);
-		color: #fcd34d;
-	}
-	.status-indigo {
-		background: rgba(99, 102, 241, 0.18);
-		color: #c7d2fe;
-	}
-	.status-sky {
-		background: rgba(14, 165, 233, 0.18);
-		color: #7dd3fc;
-	}
-	.status-emerald {
-		background: rgba(34, 197, 94, 0.15);
-		color: #86efac;
-	}
-	.status-rose {
-		background: rgba(244, 63, 94, 0.15);
-		color: #fda4af;
-	}
-	.status-gray {
-		background: rgba(255, 255, 255, 0.06);
-		color: rgba(255, 255, 255, 0.55);
-	}
-</style>

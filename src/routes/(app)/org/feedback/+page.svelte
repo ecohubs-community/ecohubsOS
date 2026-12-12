@@ -5,5 +5,9 @@
 
 <svelte:head><title>Feedback inbox · ecohubsOS</title></svelte:head>
 
-<PageHeader kicker="EcoHubs Organization · Admins" title="Feedback inbox" intro="What members sent through the feedback form." />
+<PageHeader
+	kicker="EcoHubs Organization · Admins"
+	title="Feedback inbox"
+	intro="What members sent through the feedback form."
+/>
 <FeedbackAdmin />

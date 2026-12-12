@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { auth } from '$lib/auth.svelte';
 	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { portal } from '$lib/actions/portal';
 	import { DISCORD_URL } from '$lib/contributions/contributionData';
 	import { onMount, untrack } from 'svelte';
 	import ProposalList from './ProposalList.svelte';
@@ -88,17 +90,46 @@
 		}
 	}
 
-	function selectProposal(id: string) {
+	/** Show one proposal. Only ever called from the URL effect below. */
+	function showProposal(id: string) {
 		selectedId = id;
 		view = 'detail';
 		loadDetail(id);
 	}
 
-	function backToList() {
+	/** Back to the list. The $effect further down re-fetches it. */
+	function showList() {
 		selectedId = null;
 		detail = null;
 		view = 'list';
-		// The $effect below re-fetches when `view` flips back to 'list'.
+	}
+
+	/**
+	 * The open proposal lives in the URL (`/votes?proposal=ID`), so the browser's
+	 * back button, a reload and a shared link all land on the same thing. These
+	 * two only change the URL; the effect that reads it does the rest.
+	 */
+	function urlWith(id: string | null): string {
+		const params = new URLSearchParams(page.url.searchParams);
+		if (id) params.set('proposal', id);
+		else params.delete('proposal');
+		const qs = params.toString();
+		return `${page.url.pathname}${qs ? `?${qs}` : ''}`;
+	}
+
+	// A normal navigation on purpose, scroll reset included: the page scrolls
+	// now, so a proposal opened from far down the list should start at its top.
+	function selectProposal(id: string) {
+		goto(urlWith(id));
+	}
+
+	function backToList() {
+		if (page.url.searchParams.has('proposal')) {
+			goto(urlWith(null));
+		} else {
+			// The form, or a detail view the URL doesn't know about.
+			showList();
+		}
 	}
 
 	function openForm() {
@@ -106,10 +137,8 @@
 	}
 
 	function onProposalCreated(id: string) {
-		selectedId = id;
-		view = 'detail';
-		loadDetail(id);
-		// list is re-fetched on next backToList via the $effect.
+		// The list is re-fetched on the way back via the $effect.
+		selectProposal(id);
 	}
 
 	async function onVoted() {
@@ -121,10 +150,19 @@
 	});
 
 	// `/votes?proposal=ID` opens that proposal: links from Home, the
-	// Organization overview, Applications and the Blog all land here.
+	// Organization overview, Applications and the Blog all land here, and so
+	// does picking one from the list. Losing the parameter (back button, "Back
+	// to proposals") returns to the list. The form has no URL of its own, so it
+	// is left alone when there is no parameter.
 	$effect(() => {
 		const id = page.url.searchParams.get('proposal');
-		if (id) untrack(() => selectProposal(id));
+		untrack(() => {
+			if (id) {
+				if (id !== selectedId || view !== 'detail') showProposal(id);
+			} else if (view === 'detail') {
+				showList();
+			}
+		});
 	});
 
 	// Drives the initial list load and re-fetches whenever filters change
@@ -137,7 +175,7 @@
 	});
 </script>
 
-<div class="voting-root">
+<div>
 	{#if view === 'list'}
 		<ProposalList
 			{proposals}
@@ -158,12 +196,14 @@
 		/>
 	{:else if view === 'detail'}
 		{#if detailError}
-			<div class="centered-error">{detailError}</div>
-			<button class="back-link" onclick={backToList}>Back</button>
+			<div class="card flex flex-col items-center gap-4 px-6 py-10 text-center">
+				<p class="text-sm text-rose-800">{detailError}</p>
+				<button type="button" class="btn-secondary" onclick={backToList}>Back to proposals</button>
+			</div>
 		{:else if detail}
 			<ProposalDetail proposal={detail} onBack={backToList} {onVoted} />
 		{:else}
-			<div class="centered-error">Loading…</div>
+			<div class="card px-6 py-10 text-center text-sm text-stone-500">Loading…</div>
 		{/if}
 	{:else if view === 'form'}
 		<ProposalForm
@@ -179,120 +219,37 @@
 	<!-- Trial members can't author yet, but the idea still has a home. This
 	     points them at the discussion rather than showing them a dead end. -->
 	<div
-		class="hint-backdrop"
+		class="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/30 p-4"
+		use:portal
 		role="dialog"
 		aria-modal="true"
-		aria-label="Proposing an idea"
+		aria-labelledby="propose-hint-title"
 		tabindex="-1"
 		onclick={closeHintOnBackdrop}
 		onkeydown={(e) => e.key === 'Escape' && (showProposeHint = false)}
 	>
-		<div class="hint-card">
-			<h3>Got an idea for ecohubs?</h3>
-			<p>
-				Great that you want to propose something to make ecohubs a better place. We're happy to hear
-				all your ideas and critiques — please post a new discussion thread on Discord and we'll go
-				from there, creating your proposal when it aligns with our manifesto and vision.
+		<div class="w-full max-w-md rounded-3xl border border-stone-200 bg-white p-6 sm:p-7">
+			<h2 id="propose-hint-title" class="font-serif text-xl font-medium">
+				Got an idea for EcoHubs?
+			</h2>
+			<p class="mt-3 text-[15px] leading-relaxed text-stone-600">
+				We want to hear it, critiques included. Start a new discussion thread on Discord. If the
+				idea fits the manifesto and vision, we'll write it up as a proposal from there.
 			</p>
-			<div class="hint-actions">
-				<button class="btn-secondary" onclick={() => (showProposeHint = false)}>Close</button>
-				<button
+			<div class="mt-6 flex flex-wrap justify-end gap-2">
+				<button type="button" class="btn-secondary" onclick={() => (showProposeHint = false)}>
+					Close
+				</button>
+				<a
 					class="btn-primary"
-					onclick={() => window.open(DISCORD_URL, '_blank', 'noopener,noreferrer')}
+					href={DISCORD_URL}
+					target="_blank"
+					rel="noopener noreferrer"
+					onclick={() => (showProposeHint = false)}
 				>
 					Open Discord
-				</button>
+				</a>
 			</div>
 		</div>
 	</div>
 {/if}
-
-<style>
-	.voting-root {
-		height: 100%;
-		overflow-y: auto;
-		color: rgba(255, 255, 255, 0.92);
-	}
-	.centered-error {
-		padding: 2rem;
-		text-align: center;
-		color: #fca5a5;
-	}
-	.back-link {
-		display: block;
-		margin: 0 auto;
-		background: rgba(255, 255, 255, 0.08);
-		color: white;
-		border: none;
-		padding: 0.5rem 1rem;
-		border-radius: 8px;
-		cursor: pointer;
-	}
-
-	.hint-backdrop {
-		position: absolute;
-		inset: 0;
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		background: rgba(0, 0, 0, 0.55);
-		backdrop-filter: blur(4px);
-		padding: 1.5rem;
-		z-index: 20;
-	}
-	.hint-card {
-		max-width: 30rem;
-		background: rgb(24, 30, 38);
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		border-radius: 12px;
-		padding: 1.4rem 1.5rem;
-		box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-	}
-	.hint-card h3 {
-		margin: 0 0 0.6rem;
-		font-size: 1.05rem;
-		font-weight: 600;
-		color: white;
-	}
-	.hint-card p {
-		margin: 0;
-		font-size: 0.9rem;
-		line-height: 1.55;
-		color: rgba(255, 255, 255, 0.75);
-	}
-	.hint-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: 0.5rem;
-		margin-top: 1.2rem;
-	}
-	.hint-actions .btn-primary {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		background: rgb(99, 102, 241);
-		color: white;
-		border: none;
-		padding: 0.5rem 0.9rem;
-		border-radius: 8px;
-		font-size: 0.85rem;
-		font-weight: 500;
-		cursor: pointer;
-		text-decoration: none;
-	}
-	.hint-actions .btn-primary:hover {
-		background: rgb(79, 82, 221);
-	}
-	.hint-actions .btn-secondary {
-		background: rgba(255, 255, 255, 0.08);
-		color: rgba(255, 255, 255, 0.8);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		padding: 0.5rem 0.9rem;
-		border-radius: 8px;
-		font-size: 0.85rem;
-		cursor: pointer;
-	}
-	.hint-actions .btn-secondary:hover {
-		background: rgba(255, 255, 255, 0.14);
-	}
-</style>

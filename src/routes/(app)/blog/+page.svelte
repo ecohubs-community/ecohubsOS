@@ -5,5 +5,9 @@
 
 <svelte:head><title>Blog · ecohubsOS</title></svelte:head>
 
-<PageHeader kicker="Your tools" title="Blog" intro="Drafts from Ghost, and the vote that publishes each one." />
+<PageHeader
+	kicker="Your tools"
+	title="Blog"
+	intro="Drafts from Ghost, and the vote that publishes each one."
+/>
 <BlogManager />

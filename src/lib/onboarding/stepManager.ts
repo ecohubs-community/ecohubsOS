@@ -70,8 +70,7 @@ export function createDefaultSteps(): Step[] {
 			title: 'Sign the EcoHubs Manifesto',
 			shortTitle: 'Manifesto',
 			icon: 'tabler:writing-sign',
-			description:
-				`Read the EcoHubs Manifesto and sign it to confirm you share its values. The
+			description: `Read the EcoHubs Manifesto and sign it to confirm you share its values. The
 				 manifesto is the shared foundation every member commits to before joining
 				 the community.`,
 			subSteps: [
@@ -96,8 +95,7 @@ export function createDefaultSteps(): Step[] {
 			title: 'Set up your profile',
 			shortTitle: 'Profile',
 			icon: 'tabler:user-circle',
-			description:
-				`Tell other members a bit about you. We've pre-filled some fields from your application —
+			description: `Tell other members a bit about you. We've pre-filled some fields from your application —
 				 feel free to edit them, or skip and finish later. Add a photo, bio, where you are, 
 				 and how you want to contribute. Other members see this when you vote, comment, or claim tasks. 
 				 Optional — you can skip and finish later from the My Profile app.`,
@@ -153,7 +151,7 @@ export function createDefaultSteps(): Step[] {
 					actions: [{ type: 'none' }]
 				}
 			]
-		},
+		}
 		// Removed steps:
 		//  - `discussions` (forum-login / forum-read-latest /
 		//    forum-howto-create): the discussions forum isn't in active
@@ -295,9 +293,11 @@ export function markSubStepCompletedById(subStepId: string): void {
 			markSubStepCompleted(steps, step.id, subStepId);
 			// Dispatch custom event so OnboardingCard can update its state
 			if (typeof window !== 'undefined') {
-				window.dispatchEvent(new CustomEvent('onboarding-step-completed', {
-					detail: { stepId: step.id, subStepId }
-				}));
+				window.dispatchEvent(
+					new CustomEvent('onboarding-step-completed', {
+						detail: { stepId: step.id, subStepId }
+					})
+				);
 			}
 			return;
 		}
@@ -357,7 +357,9 @@ export async function syncStepToServer(subStepId: string): Promise<void> {
 	}
 }
 
-export function getActionButton(sub: SubStep): { label: string; type: ActionType; appId?: string } | null {
+export function getActionButton(
+	sub: SubStep
+): { label: string; type: ActionType; appId?: string } | null {
 	if (!sub.actions || sub.actions.length === 0) return null;
 	const action = sub.actions[0];
 	if (action.type === 'url') return { label: 'Open Site', type: 'url' };
@@ -373,7 +375,9 @@ export function getActionButton(sub: SubStep): { label: string; type: ActionType
  * Note: 'app' type actions should be handled by the UI component (opens app in ecohubsOS)
  * This function returns 'app' for app actions so the caller can handle opening the app
  */
-export async function performAction(sub: SubStep): Promise<'done' | 'error' | 'none' | 'app' | 'discord'> {
+export async function performAction(
+	sub: SubStep
+): Promise<'done' | 'error' | 'none' | 'app' | 'discord'> {
 	const action = sub.actions[0];
 	if (!action) return 'none';
 	if (action.type === 'url' && action.url) {
@@ -398,7 +402,7 @@ export async function performAction(sub: SubStep): Promise<'done' | 'error' | 'n
 		}
 	}
 	if (action.type === 'app') {
-		// Return 'app' so the caller can handle opening the app via os.openApp()
+		// Return 'app' so the wizard opens the step's app in its inline frame
 		return 'app';
 	}
 	if (action.type === 'discord') {

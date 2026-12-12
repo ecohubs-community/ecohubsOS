@@ -223,7 +223,11 @@ const EMAIL_LABEL: Record<string, { label: string; detail: string; urgent: boole
 
 export function emailTodos(emails: PendingEmailSummary[]): Todo[] {
 	return emails.map((e) => {
-		const meta = EMAIL_LABEL[e.kind] ?? { label: 'email', detail: 'Waiting for someone to read it.', urgent: false };
+		const meta = EMAIL_LABEL[e.kind] ?? {
+			label: 'email',
+			detail: 'Waiting for someone to read it.',
+			urgent: false
+		};
 		return {
 			id: `email:${e.id}`,
 			kind: 'email',

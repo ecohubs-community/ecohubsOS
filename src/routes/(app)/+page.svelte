@@ -91,8 +91,11 @@
 		<section class="mt-9" aria-labelledby="waiting">
 			<h2 id="waiting" class="mb-4 font-serif text-2xl font-medium">Waiting on you</h2>
 			{#if !canVote && auth.user}
-				<p class="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-[14.5px] leading-relaxed text-amber-950">
-					You can read every proposal now. Voting opens once your trial ends and you become a member.
+				<p
+					class="mb-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-[14.5px] leading-relaxed text-amber-950"
+				>
+					You can read every proposal now. Voting opens once your trial ends and you become a
+					member.
 				</p>
 			{/if}
 			<TodoList items={todos} {loading} empty="You're all caught up." />
@@ -146,7 +149,9 @@
 					</div>
 					<div class="flex justify-between gap-4">
 						<dt class="text-stone-600">XP · ECO</dt>
-						<dd class="font-mono text-[13px]">{offcoin.xp.toLocaleString()} · {offcoin.eco.toLocaleString()}</dd>
+						<dd class="font-mono text-[13px]">
+							{offcoin.xp.toLocaleString()} · {offcoin.eco.toLocaleString()}
+						</dd>
 					</div>
 				{/if}
 				<div class="flex justify-between gap-4">

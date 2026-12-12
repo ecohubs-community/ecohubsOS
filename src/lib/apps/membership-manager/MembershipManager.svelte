@@ -2,11 +2,12 @@
 	import { auth } from '$lib/auth.svelte';
 	import { badges } from '$lib/badges.svelte';
 	import ApplicationFields from '$lib/components/ApplicationFields.svelte';
-	import HelpSection from '$lib/components/HelpSection.svelte';
 	import Icon from '@iconify/svelte';
+	import { tick, untrack } from 'svelte';
 	import { fade, slide } from 'svelte/transition';
 	import { obscureEmail } from '$lib/utils/email.utils';
 	import { goto } from '$app/navigation';
+	import { page } from '$app/state';
 
 	interface Application {
 		id: string;
@@ -101,6 +102,8 @@
 	let sendingEmailFor = $state<string | null>(null);
 	let sendingRejectionFor = $state<string | null>(null);
 	let viewingApplication = $state<Application | null>(null);
+	// Set from `?application=ID` (links from the Organization overview).
+	let highlightedId = $state<string | null>(null);
 
 	// Cancellation modal state
 	const CANCEL_REASON_MIN = 10;
@@ -175,40 +178,42 @@
 		return `${minutes}m remaining`;
 	}
 
+	// Emerald = done, amber = someone needs to act, rose = rejected,
+	// ivory = vote under way, stone = neutral.
 	function getStatusColor(app: Application): string {
-		if (app.status === 'cancelled') return 'bg-zinc-500/20 text-zinc-300';
-		if (app.status === 'pending') return 'bg-amber-500/20 text-amber-300';
-		if (app.votingStatus === 'active') return 'bg-blue-500/20 text-blue-300';
+		if (app.status === 'cancelled') return 'bg-stone-200 text-stone-700';
+		if (app.status === 'pending') return 'bg-amber-100 text-amber-900';
+		if (app.votingStatus === 'active') return 'bg-ecohubs-ivory text-ecohubs-dark';
 		if (app.votingStatus === 'closed') {
 			if (app.votingResult === 'approved') {
 				return app.confirmationEmailSentAt
-					? 'bg-green-500/20 text-green-300'
-					: 'bg-emerald-500/20 text-emerald-300';
+					? 'bg-emerald-100 text-ecohubs-dark'
+					: 'bg-amber-100 text-amber-900';
 			}
-			if (app.votingResult === 'rejected') return 'bg-red-500/20 text-red-300';
-			if (app.votingResult === 'needs_review') return 'bg-purple-500/20 text-purple-300';
+			if (app.votingResult === 'rejected') return 'bg-rose-100 text-rose-800';
+			if (app.votingResult === 'needs_review') return 'bg-amber-100 text-amber-900';
 		}
-		// Fallback for proposal_created without Snapshot data
-		if (app.status === 'proposal_created') return 'bg-blue-500/20 text-blue-300';
-		return 'bg-white/10 text-white/60';
+		// Fallback for proposal_created without voting data
+		if (app.status === 'proposal_created') return 'bg-ecohubs-ivory text-ecohubs-dark';
+		return 'bg-stone-200 text-stone-700';
 	}
 
 	function getStatusLabel(app: Application): string {
 		if (app.status === 'cancelled') return 'Cancelled';
-		if (app.status === 'pending') return 'Pending Review';
-		if (app.votingStatus === 'active') return 'Active Voting';
+		if (app.status === 'pending') return 'Pending review';
+		if (app.votingStatus === 'active') return 'Vote open';
 		if (app.votingStatus === 'closed') {
 			if (app.votingResult === 'approved') {
-				return app.confirmationEmailSentAt ? 'Approved — Email Sent' : 'Approved';
+				return app.confirmationEmailSentAt ? 'Approved, email sent' : 'Approved';
 			}
 			if (app.votingResult === 'rejected') {
-				return app.rejectionEmailSentAt ? 'Rejected — Email Sent' : 'Rejected';
+				return app.rejectionEmailSentAt ? 'Rejected, email sent' : 'Rejected';
 			}
-			if (app.votingResult === 'needs_review') return 'Needs Review';
-			return 'Vote Closed';
+			if (app.votingResult === 'needs_review') return 'Needs review';
+			return 'Vote closed';
 		}
 		// Fallback
-		if (app.status === 'proposal_created') return 'Proposal Created';
+		if (app.status === 'proposal_created') return 'Proposal created';
 		return app.status;
 	}
 
@@ -376,7 +381,7 @@
 			statusMessage = {
 				type: 'success',
 				text: data.rejectionEmailSentAt
-					? `Application cancelled — rejection email sent to ${appEmail}`
+					? `Application cancelled. Rejection email sent to ${appEmail}`
 					: 'Application cancelled'
 			};
 			badges.refresh();
@@ -402,73 +407,100 @@
 	$effect(() => {
 		loadApplications();
 	});
+
+	// `/applications?application=ID` opens that application in the list,
+	// scrolls to it and marks it, once the list has loaded.
+	$effect(() => {
+		const id = page.url.searchParams.get('application');
+		if (!id || isLoading) return;
+		untrack(() => focusApplication(id));
+	});
+
+	async function focusApplication(id: string) {
+		if (!applications.some((a) => a.id === id)) return;
+		viewingApplication = null;
+		expandedId = id;
+		highlightedId = id;
+		await tick();
+		const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		document
+			.getElementById(`application-${id}`)
+			?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+	}
 </script>
 
 {#snippet statusBadge(app: Application)}
-	<span class="rounded-full px-2.5 py-1 text-xs font-medium {getStatusColor(app)}">
+	<span class="tag {getStatusColor(app)}">
 		{getStatusLabel(app)}
 	</span>
 	{#if app.votingStatus === 'active' && app.votingEnd}
-		<span class="text-[10px] text-blue-300/70">
+		<span class="font-mono text-[11px] text-stone-500">
 			{formatVotingTimeRemaining(app.votingEnd)}
 		</span>
 	{/if}
+{/snippet}
+
+{#snippet avatar(name: string)}
+	<div
+		class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ecohubs-ivory font-serif text-base font-medium text-ecohubs-dark"
+		aria-hidden="true"
+	>
+		{name[0].toUpperCase()}
+	</div>
 {/snippet}
 
 {#snippet actionButtons(app: Application)}
 	{#if app.proposalId}
 		<button
 			type="button"
-			class="flex items-center justify-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/20"
+			class="btn-secondary"
 			onclick={() => app.proposalId && openProposal(app.proposalId)}
 		>
-			<Icon icon="tabler:external-link" class="h-4 w-4" />
-			View Proposal
+			<Icon icon="tabler:checkbox" class="h-4 w-4" />
+			View the vote
 		</button>
 	{:else if app.snapshotProposalLink}
 		<a
 			href={app.snapshotProposalLink}
 			target="_blank"
 			rel="noopener noreferrer"
-			class="flex items-center justify-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/20"
+			class="btn-secondary"
 		>
 			<Icon icon="tabler:external-link" class="h-4 w-4" />
-			View on Snapshot (legacy)
+			View on Snapshot (old vote)
 		</a>
 	{/if}
 	{#if app.status !== 'cancelled'}
 		{#if auth.isAdmin && (app.votingResult === 'approved' || app.votingResult === 'needs_review') && !app.confirmationEmailSentAt && !app.rejectionEmailSentAt}
 			<button
 				type="button"
-				class="flex items-center justify-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-500 disabled:cursor-not-allowed disabled:opacity-50"
+				class="btn-primary"
 				onclick={() => sendConfirmationEmail(app)}
 				disabled={sendingEmailFor !== null}
 			>
 				{#if sendingEmailFor === app.id}
 					<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
-					Sending...
+					Sending…
 				{:else}
 					<Icon icon="tabler:mail-forward" class="h-4 w-4" />
-					Send Confirmation Email
+					Send confirmation email
 				{/if}
 			</button>
 		{:else if app.confirmationEmailSentAt}
-			<span
-				class="flex items-center gap-2 rounded-lg bg-green-500/10 px-4 py-2 text-sm text-green-300"
-			>
+			<span class="inline-flex items-center gap-2 px-1 py-2.5 text-sm text-ecohubs-dark">
 				<Icon icon="tabler:mail-check" class="h-4 w-4" />
-				Email Sent {formatDate(app.confirmationEmailSentAt)}
+				Confirmation sent {formatDate(app.confirmationEmailSentAt).toLowerCase()}
 			</span>
 			{#if auth.isAdmin}
 				<button
 					type="button"
-					class="flex items-center justify-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50"
+					class="btn-secondary"
 					onclick={() => sendConfirmationEmail(app, true)}
 					disabled={sendingEmailFor !== null}
 				>
 					{#if sendingEmailFor === app.id}
 						<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
-						Resending...
+						Resending…
 					{:else}
 						<Icon icon="tabler:mail-forward" class="h-4 w-4" />
 						Resend
@@ -479,34 +511,28 @@
 		{#if auth.isAdmin && (app.votingResult === 'rejected' || app.votingResult === 'needs_review') && !app.rejectionEmailSentAt && !app.confirmationEmailSentAt}
 			<button
 				type="button"
-				class="flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+				class="btn-danger"
 				onclick={() => sendRejectionEmail(app)}
 				disabled={sendingRejectionFor !== null}
 			>
 				{#if sendingRejectionFor === app.id}
 					<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
-					Sending...
+					Sending…
 				{:else}
 					<Icon icon="tabler:mail-off" class="h-4 w-4" />
-					Send Rejection Email
+					Send rejection email
 				{/if}
 			</button>
 		{:else if app.rejectionEmailSentAt}
-			<span
-				class="flex items-center gap-2 rounded-lg bg-red-500/10 px-4 py-2 text-sm text-red-300"
-			>
+			<span class="inline-flex items-center gap-2 px-1 py-2.5 text-sm text-stone-600">
 				<Icon icon="tabler:mail-check" class="h-4 w-4" />
-				Rejection Email Sent {formatDate(app.rejectionEmailSentAt)}
+				Rejection sent {formatDate(app.rejectionEmailSentAt).toLowerCase()}
 			</span>
 		{/if}
 		{#if auth.isAdmin}
-			<button
-				type="button"
-				class="flex items-center justify-center gap-2 rounded-lg border border-red-500/40 bg-transparent px-4 py-2 text-sm font-medium text-red-300 transition-colors hover:bg-red-500/10"
-				onclick={() => openCancelModal(app)}
-			>
+			<button type="button" class="btn-danger" onclick={() => openCancelModal(app)}>
 				<Icon icon="tabler:ban" class="h-4 w-4" />
-				Cancel Application
+				Cancel application
 			</button>
 		{/if}
 	{/if}
@@ -514,221 +540,218 @@
 
 {#snippet cancellationDetails(app: Application)}
 	{#if app.status === 'cancelled' && app.cancellationReason}
-		<div
-			class="mb-4 rounded-lg border border-zinc-500/30 bg-zinc-500/10 p-3 text-sm text-zinc-200"
-		>
-			<div class="mb-1 flex items-center gap-2 text-xs font-semibold tracking-wider uppercase text-zinc-300">
+		<div class="mb-5 rounded-xl border border-stone-200 bg-stone-50 p-3.5 text-sm text-stone-700">
+			<div
+				class="mb-1.5 flex items-center gap-2 font-mono text-[11px] tracking-[0.12em] text-stone-500 uppercase"
+			>
 				<Icon icon="tabler:ban" class="h-3.5 w-3.5" />
-				Cancelled by admin{app.cancelledAt
-					? ` · ${formatDate(app.cancelledAt)}`
-					: ''}
+				Cancelled by an admin{app.cancelledAt ? ` · ${formatDate(app.cancelledAt)}` : ''}
 			</div>
-			<div class="whitespace-pre-wrap text-zinc-100/90">{app.cancellationReason}</div>
+			<div class="whitespace-pre-wrap">{app.cancellationReason}</div>
 		</div>
 	{/if}
 {/snippet}
 
-<div class="flex h-full flex-col gap-4 p-4 md:p-6">
+<div class="flex max-w-4xl flex-col gap-4">
 	{#if viewingApplication}
-		<!-- Full Application Detail View -->
+		<!-- Full application -->
 		{@const formData = parseFormData(viewingApplication)}
-		<div class="flex h-full flex-col" transition:fade>
-			<!-- Header with Back Button -->
-			<div class="mb-4 flex flex-col gap-4 md:flex-row md:items-center">
-				<button
-					type="button"
-					class="flex w-full items-center justify-center gap-2 rounded-lg bg-white/10 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-white/20 md:w-auto"
-					onclick={closeApplicationView}
-				>
+		<div class="flex flex-col gap-5" in:fade={{ duration: 150 }}>
+			<div>
+				<button type="button" class="btn-secondary" onclick={closeApplicationView}>
 					<Icon icon="tabler:arrow-left" class="h-4 w-4" />
-					Back to List
+					All applications
 				</button>
-				<div class="flex items-center gap-3">
-					<div
-						class="from-solar-400 to-solar-600 flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br font-bold text-white"
-					>
-						{viewingApplication.fullName[0].toUpperCase()}
-					</div>
-					<div>
-						<h2 class="text-lg font-semibold text-white">{viewingApplication.fullName}</h2>
-						<p class="text-solar-300/60 text-xs">
-							{obscureEmail(viewingApplication.email)} • Submitted {formatDate(
+			</div>
+
+			<div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+				<div class="flex min-w-0 items-center gap-3">
+					{@render avatar(viewingApplication.fullName)}
+					<div class="min-w-0">
+						<h2 class="font-serif text-xl font-medium text-ecohubs-text">
+							{viewingApplication.fullName}
+						</h2>
+						<p class="text-[13px] break-words text-stone-500">
+							{obscureEmail(viewingApplication.email)} · Applied {formatDate(
 								viewingApplication.submittedAt
-							)}
+							).toLowerCase()}
 						</p>
 					</div>
 				</div>
-				<div class="ml-auto flex items-center gap-2">
+				<div class="flex flex-wrap items-center gap-2 sm:ml-auto">
 					{@render statusBadge(viewingApplication)}
 				</div>
 			</div>
 
-			<!-- Application Content -->
-			<div class="flex-1 overflow-auto rounded-xl border border-white/10 bg-white/5 p-4 md:p-6">
+			<div class="card p-5 md:p-7">
 				{@render cancellationDetails(viewingApplication)}
 				<ApplicationFields {formData} aiRecommendation={viewingApplication.aiRecommendation} />
 			</div>
 
-			<!-- Actions Footer -->
-			<div class="mt-4 flex flex-col gap-2 md:flex-row">
+			<div class="flex flex-wrap gap-2">
 				{@render actionButtons(viewingApplication)}
 			</div>
 		</div>
 	{:else}
-		<!-- Help Section -->
-		<HelpSection appId="membership-manager" title="About this app">
-			<p class="mb-2">The Membership Application Manager allows you to:</p>
-			<ul class="mb-2 list-inside list-disc space-y-1">
-				<li>Review pending membership applications</li>
-				<li>Create Snapshot proposals for community voting</li>
-				<li>Track proposal status and voting results</li>
-				<li>Send confirmation emails to approved applicants</li>
-			</ul>
-			<p class="text-solar-300/60">
-				Only Safe wallet owners can create proposals and send confirmation emails.
-			</p>
-		</HelpSection>
+		<details class="group card px-5 py-1 text-sm text-stone-600">
+			<summary
+				class="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 py-2 font-medium text-stone-800 [&::-webkit-details-marker]:hidden"
+			>
+				<span class="flex items-center gap-2">
+					<Icon icon="tabler:help-circle" class="h-4 w-4 text-ecohubs-primary" />
+					How applications work
+				</span>
+				<Icon
+					icon="tabler:chevron-down"
+					class="h-4 w-4 text-stone-400 transition-transform group-open:rotate-180"
+				/>
+			</summary>
+			<div class="space-y-2 border-t border-stone-100 pt-3 pb-4 leading-relaxed">
+				<p>
+					Someone applies on ecohubs.community and a vote on them opens on the Votes page. Open an
+					application here to read everything they wrote, or go to its vote.
+				</p>
+				<p>
+					When the vote closes, an admin sends the applicant a confirmation or a rejection email
+					from this page. Admins can also cancel an application, for example when it is spam. That
+					withdraws its vote.
+				</p>
+			</div>
+		</details>
 
-		<!-- Status Message -->
 		{#if statusMessage}
 			<div
-				class="flex items-center gap-2 rounded-lg p-3 {statusMessage.type === 'success'
-					? 'bg-green-500/20 text-green-300'
-					: 'bg-red-500/20 text-red-300'}"
-				transition:fade
+				class="flex items-center gap-2 rounded-xl border py-1 pr-1 pl-3.5 text-sm {statusMessage.type ===
+				'success'
+					? 'border-emerald-200 bg-emerald-50 text-ecohubs-dark'
+					: 'border-rose-200 bg-rose-50 text-rose-800'}"
+				role="status"
+				transition:fade={{ duration: 150 }}
 			>
 				<Icon
 					icon={statusMessage.type === 'success' ? 'tabler:check' : 'tabler:alert-circle'}
-					class="h-5 w-5"
+					class="h-5 w-5 shrink-0"
 				/>
-				{statusMessage.text}
+				<span class="min-w-0 flex-1 break-words">{statusMessage.text}</span>
 				<button
 					type="button"
-					class="ml-auto hover:opacity-70"
+					class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-stone-900/5"
 					onclick={() => (statusMessage = null)}
+					aria-label="Dismiss"
 				>
 					<Icon icon="tabler:x" class="h-4 w-4" />
 				</button>
 			</div>
 		{/if}
 
-		<!-- Applications List -->
-		<div class="flex-1 space-y-3 overflow-auto">
+		<div class="space-y-3">
 			{#if isLoading}
 				<div class="flex items-center justify-center py-12">
-					<Icon icon="tabler:loader-2" class="text-solar-300 h-8 w-8 animate-spin" />
+					<Icon icon="tabler:loader-2" class="h-8 w-8 animate-spin text-stone-400" />
 				</div>
 			{:else if error}
-				<div class="rounded-lg bg-red-500/20 p-4 text-center text-red-300">
+				<div class="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-rose-800">
 					<Icon icon="tabler:alert-circle" class="mx-auto mb-2 h-8 w-8" />
 					<p>{error}</p>
-					<button
-						type="button"
-						class="mt-2 rounded-lg bg-white/10 px-4 py-2 text-sm hover:bg-white/20"
-						onclick={loadApplications}
-					>
-						Try Again
+					<button type="button" class="btn-secondary mt-4" onclick={loadApplications}>
+						Try again
 					</button>
 				</div>
 			{:else if applications.length === 0}
-				<div class="text-solar-300/60 rounded-lg bg-white/5 p-8 text-center">
-					<Icon icon="tabler:inbox" class="mx-auto mb-2 h-12 w-12" />
-					<p>No applications yet</p>
+				<div class="card p-10 text-center text-stone-500">
+					<Icon icon="tabler:inbox" class="mx-auto mb-2 h-10 w-10 text-stone-400" />
+					<p>No applications yet.</p>
 				</div>
 			{:else}
 				{#each applications as app (app.id)}
 					<div
-						class="rounded-xl border bg-white/5 transition-colors hover:bg-white/[0.07] {app.status ===
-						'cancelled'
-							? 'border-zinc-500/30 opacity-75'
-							: 'border-white/10'}"
+						id="application-{app.id}"
+						class="scroll-mt-24 rounded-2xl border bg-white transition-colors {highlightedId ===
+						app.id
+							? 'border-ecohubs-primary ring-2 ring-ecohubs-primary/20'
+							: app.status === 'cancelled'
+								? 'border-stone-200/80 opacity-75'
+								: 'border-stone-200/80 hover:border-ecohubs-primary/50'}"
 					>
-						<!-- Card Header -->
 						<button
 							type="button"
-							class="flex w-full items-center justify-between p-4 text-left"
+							class="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-2 p-4 text-left"
 							onclick={() => toggleExpanded(app.id)}
+							aria-expanded={expandedId === app.id}
 						>
-							<div class="flex items-center gap-3">
-								<div
-									class="from-solar-400 to-solar-600 flex h-10 w-10 items-center justify-center rounded-full bg-linear-to-br font-bold text-white"
-								>
-									{app.fullName[0].toUpperCase()}
-								</div>
-								<div>
-									<h3 class="font-medium text-white">{app.fullName}</h3>
-									<p class="text-solar-300/60 text-xs">
-										{obscureEmail(app.email)} • {formatDate(app.submittedAt)}
+							<div class="flex min-w-0 items-center gap-3">
+								{@render avatar(app.fullName)}
+								<div class="min-w-0">
+									<h3 class="truncate font-medium text-ecohubs-text">{app.fullName}</h3>
+									<p class="truncate text-[13px] text-stone-500">
+										{obscureEmail(app.email)} · {formatDate(app.submittedAt)}
 									</p>
 								</div>
 							</div>
-							<div class="flex items-center gap-3">
+							<div class="ml-auto flex items-center gap-2.5">
 								{@render statusBadge(app)}
 								<Icon
 									icon={expandedId === app.id ? 'tabler:chevron-up' : 'tabler:chevron-down'}
-									class="text-solar-300/60 h-5 w-5"
+									class="h-5 w-5 text-stone-400"
 								/>
 							</div>
 						</button>
 
-						<!-- Expanded Content -->
 						{#if expandedId === app.id}
 							{@const formData = parseFormData(app)}
-							<div class="border-t border-white/10 p-4" transition:slide>
+							<div class="border-t border-stone-100 p-4 md:p-5" transition:slide>
 								{@render cancellationDetails(app)}
-								<!-- Motivation Preview -->
 								{#if formData.motivation}
 									<div class="mb-4">
-										<h4 class="text-solar-300/60 mb-1 text-xs font-medium uppercase">Motivation</h4>
-										<p class="text-solar-100/80 text-sm">
+										<h4
+											class="mb-1 font-mono text-[11px] tracking-[0.12em] text-stone-500 uppercase"
+										>
+											Motivation
+										</h4>
+										<p class="text-sm leading-relaxed text-stone-700">
 											{formData.motivation.length > 200
-												? formData.motivation.slice(0, 200) + '...'
+												? formData.motivation.slice(0, 200) + '…'
 												: formData.motivation}
 										</p>
 									</div>
 								{/if}
 
-								<!-- Contribution Preview -->
 								{#if formData.contribution}
 									<div class="mb-4">
-										<h4 class="text-solar-300/60 mb-1 text-xs font-medium uppercase">
+										<h4
+											class="mb-1 font-mono text-[11px] tracking-[0.12em] text-stone-500 uppercase"
+										>
 											Contribution
 										</h4>
-										<p class="text-solar-100/80 text-sm">
+										<p class="text-sm leading-relaxed text-stone-700">
 											{formData.contribution.length > 200
-												? formData.contribution.slice(0, 200) + '...'
+												? formData.contribution.slice(0, 200) + '…'
 												: formData.contribution}
 										</p>
 									</div>
 								{/if}
 
-								<!-- Additional Info -->
 								{#if formData.location || formData.languages}
-									<div class="text-solar-300/60 mb-4 flex flex-wrap gap-2 text-xs">
+									<div class="mb-4 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-stone-500">
 										{#if formData.location}
 											<span class="flex items-center gap-1">
-												<Icon icon="tabler:map-pin" class="h-3 w-3" />
+												<Icon icon="tabler:map-pin" class="h-3.5 w-3.5" />
 												{formData.location}
 											</span>
 										{/if}
 										{#if formData.languages}
 											<span class="flex items-center gap-1">
-												<Icon icon="tabler:language" class="h-3 w-3" />
+												<Icon icon="tabler:language" class="h-3.5 w-3.5" />
 												{formData.languages}
 											</span>
 										{/if}
 									</div>
 								{/if}
 
-								<!-- Actions -->
-								<div class="flex flex-col flex-wrap gap-2 md:flex-row">
-									<button
-										type="button"
-										class="flex items-center justify-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/20"
-										onclick={() => viewApplication(app)}
-									>
+								<div class="flex flex-wrap gap-2">
+									<button type="button" class="btn-secondary" onclick={() => viewApplication(app)}>
 										<Icon icon="tabler:eye" class="h-4 w-4" />
-										View Full Application
+										Read the full application
 									</button>
 									{@render actionButtons(app)}
 								</div>
@@ -742,7 +765,7 @@
 
 	{#if cancellingApp}
 		<div
-			class="fixed inset-0 z-[9999] flex items-center justify-center bg-black/55 p-4"
+			class="fixed inset-0 z-[9999] flex items-center justify-center bg-stone-900/30 p-4"
 			onclick={(e) => {
 				if (e.target === e.currentTarget) closeCancelModal();
 			}}
@@ -751,18 +774,24 @@
 			}}
 			role="dialog"
 			aria-modal="true"
+			aria-labelledby="cancel-application-title"
 			tabindex="-1"
 		>
 			<div
-				class="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-white/10 bg-[#1a1a1f]"
+				class="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-stone-200 bg-white"
 			>
-				<div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
-					<h2 class="text-base font-semibold text-white">
-						Cancel application — {cancellingApp.fullName}
+				<div
+					class="flex items-center justify-between gap-3 border-b border-stone-100 py-3 pr-3 pl-6"
+				>
+					<h2
+						id="cancel-application-title"
+						class="font-serif text-lg font-medium text-ecohubs-text"
+					>
+						Cancel the application from {cancellingApp.fullName}
 					</h2>
 					<button
 						type="button"
-						class="rounded-md p-1 text-white/50 transition-colors hover:bg-white/10 hover:text-white"
+						class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-800"
 						onclick={closeCancelModal}
 						disabled={cancelSubmitting}
 						aria-label="Close"
@@ -771,16 +800,15 @@
 					</button>
 				</div>
 
-				<div class="space-y-4 overflow-y-auto px-5 py-4">
-					<p class="text-sm text-white/70">
-						This marks the application as cancelled and withdraws the linked proposal. The reason
-						you write here will be visible to all members on the withdrawn proposal in the "Past"
-						tab.
+				<div class="space-y-4 overflow-y-auto px-6 py-5">
+					<p class="text-sm leading-relaxed text-stone-600">
+						This marks the application as cancelled and withdraws its vote. Every member can read
+						the reason you give here, on the withdrawn vote under Past on the Votes page.
 					</p>
 
 					<div>
-						<label for="cancel-reason" class="mb-1.5 block text-sm font-medium text-white/90">
-							Reason <span class="text-red-400">*</span>
+						<label for="cancel-reason" class="mb-1.5 block text-sm font-medium text-stone-800">
+							Reason <span class="text-rose-700">*</span>
 						</label>
 						<textarea
 							id="cancel-reason"
@@ -788,43 +816,43 @@
 							maxlength={CANCEL_REASON_MAX}
 							bind:value={cancelReason}
 							placeholder="Why is this application being cancelled? Members will see this."
-							class="w-full resize-y rounded-lg border border-white/10 bg-black/35 px-3 py-2 text-sm text-white placeholder:text-white/30 focus:border-indigo-500/60 focus:outline-none"
+							class="field resize-y text-sm"
 						></textarea>
-						<div class="mt-1 text-right text-xs text-white/40">
+						<div class="mt-1 text-right font-mono text-[11px] text-stone-500">
 							{cancelReason.length} / {CANCEL_REASON_MAX}
 						</div>
 					</div>
 
 					<label
-						class="flex cursor-pointer items-start gap-3 rounded-lg border border-white/10 bg-white/5 p-3"
+						class="flex cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3.5"
 					>
 						<input
 							type="checkbox"
 							bind:checked={cancelSendEmail}
-							class="mt-0.5 h-4 w-4 cursor-pointer"
+							class="mt-0.5 h-4 w-4 cursor-pointer rounded border-stone-300 text-ecohubs-dark focus:ring-ecohubs-dark"
 						/>
-						<span class="text-sm text-white/90">
-							<span class="font-medium">Send rejection email to applicant</span>
-							<span class="block text-xs text-white/55">
-								Off by default — useful for spam applications.
+						<span class="text-sm text-stone-800">
+							<span class="font-medium">Send the applicant a rejection email</span>
+							<span class="block text-[13px] text-stone-500">
+								Off by default, so spam gets no reply.
 							</span>
 						</span>
 					</label>
 
 					{#if cancelSendEmail}
 						<label
-							class="ml-7 flex cursor-pointer items-start gap-3 rounded-lg border border-white/10 bg-white/5 p-3"
+							class="ml-7 flex cursor-pointer items-start gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3.5"
 							transition:slide
 						>
 							<input
 								type="checkbox"
 								bind:checked={cancelIncludeReason}
-								class="mt-0.5 h-4 w-4 cursor-pointer"
+								class="mt-0.5 h-4 w-4 cursor-pointer rounded border-stone-300 text-ecohubs-dark focus:ring-ecohubs-dark"
 							/>
-							<span class="text-sm text-white/90">
+							<span class="text-sm text-stone-800">
 								<span class="font-medium">Include the reason in the email</span>
-								<span class="block text-xs text-white/55">
-									The text above will be added to the applicant's email.
+								<span class="block text-[13px] text-stone-500">
+									The text above is added to the applicant's email.
 								</span>
 							</span>
 						</label>
@@ -832,17 +860,17 @@
 
 					{#if cancelError}
 						<div
-							class="rounded-lg border border-red-500/30 bg-red-500/15 px-3 py-2 text-sm text-red-300"
+							class="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-800"
 						>
 							{cancelError}
 						</div>
 					{/if}
 				</div>
 
-				<div class="flex justify-end gap-2 border-t border-white/10 px-5 py-3">
+				<div class="flex flex-wrap justify-end gap-2 border-t border-stone-100 px-6 py-4">
 					<button
 						type="button"
-						class="rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-50"
+						class="btn-secondary"
 						onclick={closeCancelModal}
 						disabled={cancelSubmitting}
 					>
@@ -850,7 +878,7 @@
 					</button>
 					<button
 						type="button"
-						class="flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
+						class="inline-flex items-center justify-center gap-2 rounded-full border border-rose-700 bg-rose-700 px-5 py-2.5 text-sm font-medium whitespace-nowrap text-white transition-colors hover:border-rose-800 hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-50"
 						onclick={submitCancellation}
 						disabled={cancelSubmitting || cancelReason.trim().length < CANCEL_REASON_MIN}
 					>
@@ -859,7 +887,7 @@
 							Cancelling…
 						{:else}
 							<Icon icon="tabler:ban" class="h-4 w-4" />
-							Cancel Application
+							Cancel application
 						{/if}
 					</button>
 				</div>

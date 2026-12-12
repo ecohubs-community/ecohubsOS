@@ -5,5 +5,9 @@
 
 <svelte:head><title>Learn · ecohubsOS</title></svelte:head>
 
-<PageHeader kicker="Learn" title="Learn" intro="Short videos that show how EcoHubs works. Watching one earns XP and ECO." />
+<PageHeader
+	kicker="Learn"
+	title="Learn"
+	intro="Short videos that show how EcoHubs works. Watching one earns XP and ECO."
+/>
 <Wayfinder />

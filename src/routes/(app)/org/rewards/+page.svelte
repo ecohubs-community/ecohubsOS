@@ -5,5 +5,9 @@
 
 <svelte:head><title>Grant rewards · ecohubsOS</title></svelte:head>
 
-<PageHeader kicker="EcoHubs Organization" title="Grant rewards" intro="Give XP and ECO to a member for work they finished." />
+<PageHeader
+	kicker="EcoHubs Organization"
+	title="Grant rewards"
+	intro="Give XP and ECO to a member for work they finished."
+/>
 <RewardsGrant />

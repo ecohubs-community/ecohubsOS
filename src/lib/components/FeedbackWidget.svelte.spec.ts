@@ -22,8 +22,8 @@ function stubFeedbackList(feedback: unknown[] = []) {
 	);
 }
 
-// Exact matching keeps the message field apart from the floating trigger,
-// whose accessible name ("Send feedback") contains the label text.
+// Exact matching keeps the "Title" field apart from any other control whose
+// accessible name happens to contain the same word.
 const titleField = () => page.getByLabelText('Title', { exact: true });
 const messageField = () => page.getByLabelText('Feedback', { exact: true });
 

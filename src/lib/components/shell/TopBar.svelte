@@ -103,7 +103,8 @@
 			</button>
 			<a href="/" class="flex items-center gap-2.5" aria-label="ecohubsOS home">
 				<img src={logo} alt="" class="h-8 w-8" />
-				<span class="font-serif text-2xl leading-none font-semibold tracking-tight text-ecohubs-dark"
+				<span
+					class="font-serif text-2xl leading-none font-semibold tracking-tight text-ecohubs-dark"
 					>ecohubs<span class="text-ecohubs-primary">OS</span></span
 				>
 			</a>
@@ -116,9 +117,12 @@
 					title="XP and ECO come from Puckstack for now"
 				>
 					<div class="flex min-w-36 flex-col gap-1.5">
-						<div class="flex justify-between gap-3 font-mono text-[11px] leading-none text-stone-700">
+						<div
+							class="flex justify-between gap-3 font-mono text-[11px] leading-none text-stone-700"
+						>
 							<span class="font-medium text-ecohubs-dark">Level {progress.level}</span>
-							<span>{offcoin.xp.toLocaleString()} / {progress.nextLevelXp.toLocaleString()} XP</span>
+							<span>{offcoin.xp.toLocaleString()} / {progress.nextLevelXp.toLocaleString()} XP</span
+							>
 						</div>
 						<div
 							class="h-1.5 overflow-hidden rounded-full bg-stone-200"
@@ -128,11 +132,16 @@
 							aria-valuemax={100}
 							aria-valuenow={progress.percent}
 						>
-							<div class="h-full rounded-full bg-ecohubs-primary" style:width="{progress.percent}%"></div>
+							<div
+								class="h-full rounded-full bg-ecohubs-primary"
+								style:width="{progress.percent}%"
+							></div>
 						</div>
 					</div>
 					<span class="h-6 w-px bg-stone-300"></span>
-					<span class="font-mono text-[11.5px] text-stone-700">{offcoin.eco.toLocaleString()} ECO</span>
+					<span class="font-mono text-[11.5px] text-stone-700"
+						>{offcoin.eco.toLocaleString()} ECO</span
+					>
 				</div>
 			{/if}
 
@@ -198,7 +207,10 @@
 								role="menuitem"
 								class="flex items-center justify-between rounded-xl px-3 py-2.5 text-[14.5px] font-medium hover:bg-ecohubs-ivory"
 								onclick={() => (menuOpen = false)}
-								>Account settings <Icon icon="tabler:arrow-up-right" class="h-4 w-4 text-stone-500" /></a
+								>Account settings <Icon
+									icon="tabler:arrow-up-right"
+									class="h-4 w-4 text-stone-500"
+								/></a
 							>
 						{/if}
 						<button

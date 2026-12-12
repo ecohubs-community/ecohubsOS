@@ -5,5 +5,9 @@
 
 <svelte:head><title>Applications · ecohubsOS</title></svelte:head>
 
-<PageHeader kicker="Applications" title="Applications" intro="People asking to join, and the vote on each." />
+<PageHeader
+	kicker="Applications"
+	title="Applications"
+	intro="People asking to join, and the vote on each."
+/>
 <MembershipManager />

@@ -19,12 +19,14 @@
 		{#each items as item (item.id)}
 			<li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-6 py-5">
 				<div class="min-w-0 flex-1">
-					<p class="mb-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] tracking-[0.12em] uppercase {item.urgent
+					<p
+						class="mb-1.5 flex flex-wrap items-center gap-2 font-mono text-[11px] tracking-[0.12em] uppercase {item.urgent
 							? 'text-amber-800'
-							: 'text-stone-500'}">
+							: 'text-stone-500'}"
+					>
 						{item.kicker}
 						{#if item.adminOnly}
-							<span class="tag bg-amber-100 text-amber-900 normal-case tracking-normal">Admin</span>
+							<span class="tag bg-amber-100 tracking-normal text-amber-900 normal-case">Admin</span>
 						{/if}
 					</p>
 					<p class="text-[16.5px] leading-snug font-semibold">{item.title}</p>

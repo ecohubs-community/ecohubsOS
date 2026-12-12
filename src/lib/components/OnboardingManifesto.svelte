@@ -104,105 +104,89 @@
 	});
 
 	let signDisabled = $derived(!scrolledToEnd && !signed);
-	let disabledTitle = 'Read the full manifesto to sign';
-	let enabledTitle = 'Keep pressed for 4 seconds to sign the manifesto';
 </script>
 
-<div class="flex min-h-[420px] flex-1 flex-col">
+<div>
+	<!-- The manifesto scrolls in its own box so the sign button stays in
+	     reach. The sentinel at the end unlocks signing once it scrolls into
+	     view. It takes focus so keyboard readers can scroll it too. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
 	<div
-		class="manifesto-scroll relative flex-1 overflow-y-auto rounded-xl border border-white/10 bg-white/[0.03] px-4 pt-4 pb-28 text-white/85 sm:px-6 sm:pt-6 sm:pb-32"
+		class="h-[22rem] overflow-y-auto rounded-2xl bg-ecohubs-ivory px-5 py-5 text-[15px] leading-relaxed text-stone-700 sm:h-[24rem] sm:px-6 sm:py-6"
+		tabindex="0"
+		role="region"
+		aria-label="The EcoHubs Manifesto"
 	>
-		<div class="manifesto-text">
-			{#each blocks as block, i (i)}
-				{#if block.kind === 'h1'}
-					<h1>{block.text}</h1>
-				{:else if block.kind === 'h2'}
-					<h2>{block.text}</h2>
-				{:else}
-					<p>{block.text}</p>
-				{/if}
-			{/each}
-		</div>
-		<!-- Sentinel observed by the IntersectionObserver to detect when
-		     the user has read to the end. Lives at the bottom of the
-		     manifesto text content. -->
+		{#each blocks as block, i (i)}
+			{#if block.kind === 'h1'}
+				<h3 class="mb-4 font-serif text-2xl leading-tight font-medium text-ecohubs-text">
+					{block.text}
+				</h3>
+			{:else if block.kind === 'h2'}
+				<h4 class="mt-6 mb-2 font-serif text-lg leading-snug font-medium text-ecohubs-text">
+					{block.text}
+				</h4>
+			{:else}
+				<p class="my-3">{block.text}</p>
+			{/if}
+		{/each}
 		<div bind:this={endSentinel} aria-hidden="true" class="h-px w-full"></div>
 	</div>
 
-	<!-- Floating sign button — `sticky` keeps it pinned 1rem above the
-	     wizard's scrollable content viewport regardless of which
-	     container is scrolling (inner manifesto card or the wizard
-	     outer area). Negative top margin pulls it back over the
-	     bottom edge of the manifesto card so it visually floats on it. -->
-	<div
-		class="pointer-events-none sticky bottom-4 z-10 -mt-16 flex justify-center pb-1"
-	>
-		<div class="pointer-events-auto group relative">
-			{#if signed}
-				<div
-					class="flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-3 text-sm font-semibold text-emerald-100 shadow-lg ring-1 ring-emerald-500"
-				>
-					<Icon icon="tabler:circle-check" class="h-5 w-5" />
-					Manifesto signed
-				</div>
-			{:else}
-				<button
-					type="button"
-					disabled={signDisabled}
-					title={signDisabled ? disabledTitle : enabledTitle}
-					aria-label={signDisabled ? disabledTitle : enabledTitle}
-					onpointerdown={startPress}
-					onpointerup={endPress}
-					onpointerleave={endPress}
-					onpointercancel={endPress}
-					class="relative overflow-hidden rounded-full px-6 py-3 text-sm font-semibold shadow-lg transition-all
-						{signDisabled
-							? 'cursor-not-allowed bg-slate-700 text-slate-300 ring-1 ring-slate-500'
-							: 'bg-gradient-to-r from-emerald-500 to-amber-500 text-solar-900 ring-1 ring-amber-300/60 hover:scale-[1.02] active:scale-[0.98]'}"
-				>
-					<!-- Progress fill while pressing -->
-					<span
-						class="pointer-events-none absolute inset-y-0 left-0 bg-white/30 transition-[width]"
-						style:width="{progress * 100}%"
-						style:transition-duration={pressing ? '0ms' : '180ms'}
-					></span>
-					<span class="relative flex items-center gap-2">
-						<Icon
-							icon={pressing ? 'tabler:loader-2' : 'tabler:writing-sign'}
-							class="h-5 w-5 {pressing ? 'animate-spin' : ''}"
-						/>
-						{pressing ? 'Hold to sign…' : 'Press & hold to sign'}
-					</span>
-				</button>
-				<!-- Tooltip -->
+	<div class="mt-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+		{#if signed}
+			<span
+				class="inline-flex items-center gap-2 rounded-full bg-emerald-100 px-5 py-2.5 text-sm font-medium text-ecohubs-dark"
+			>
+				<Icon icon="tabler:circle-check" class="h-5 w-5" />
+				Manifesto signed
+			</span>
+		{:else}
+			<button
+				type="button"
+				disabled={signDisabled}
+				aria-describedby="manifesto-sign-hint"
+				onpointerdown={startPress}
+				onpointerup={endPress}
+				onpointerleave={endPress}
+				onpointercancel={endPress}
+				oncontextmenu={(e) => e.preventDefault()}
+				onkeydown={(e) => {
+					if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+						e.preventDefault();
+						startPress();
+					}
+				}}
+				onkeyup={(e) => {
+					if (e.key === ' ' || e.key === 'Enter') endPress();
+				}}
+				onblur={endPress}
+				class="btn-primary relative overflow-hidden px-6 py-3 text-[15px] select-none"
+			>
+				<!-- Fills left to right while the button is held. -->
 				<span
-					class="pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 whitespace-nowrap rounded border border-white/10 bg-solar-900 px-2 py-1 text-xs text-white/70 opacity-0 shadow transition-opacity group-hover:opacity-100"
-				>
-					{signDisabled ? disabledTitle : enabledTitle}
+					class="pointer-events-none absolute inset-y-0 left-0 bg-ecohubs-primary/60 transition-[width]"
+					style:width="{progress * 100}%"
+					style:transition-duration={pressing ? '0ms' : '180ms'}
+				></span>
+				<span class="relative flex items-center gap-2">
+					<Icon icon="tabler:writing-sign" class="h-5 w-5" />
+					{pressing ? 'Keep holding…' : 'Press and hold to sign'}
 				</span>
-			{/if}
-		</div>
+			</button>
+		{/if}
+		<a
+			href="https://ecohubs.community/about/manifesto"
+			target="_blank"
+			rel="noopener noreferrer"
+			class="link text-sm">Read it on ecohubs.community, with the PDF</a
+		>
 	</div>
+	{#if !signed}
+		<p id="manifesto-sign-hint" class="mt-3 text-sm text-stone-500">
+			{signDisabled
+				? 'Scroll to the end of the manifesto to unlock signing.'
+				: 'Keep pressing for four seconds to sign.'}
+		</p>
+	{/if}
 </div>
-
-<style>
-	.manifesto-text :global(h1) {
-		color: #fff;
-		font-size: 1.5em;
-		font-weight: 700;
-		margin: 0 0 1em;
-		line-height: 1.25;
-	}
-	.manifesto-text :global(h2) {
-		color: #fff;
-		font-size: 1.2em;
-		font-weight: 600;
-		margin: 1.4em 0 0.6em;
-		line-height: 1.3;
-	}
-	.manifesto-text :global(p) {
-		color: rgba(255, 255, 255, 0.8);
-		margin: 0.8em 0;
-		line-height: 1.65;
-	}
-</style>

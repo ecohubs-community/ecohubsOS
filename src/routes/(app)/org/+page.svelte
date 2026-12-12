@@ -111,13 +111,17 @@
 			<div class="mb-8 rounded-3xl bg-ecohubs-deep px-7 py-6 text-white">
 				<p class="kicker mb-2 text-emerald-200">Welcome to the Organization</p>
 				<p class="max-w-2xl text-[15.5px] leading-relaxed text-white/85">
-					As a {isAdmin ? 'admin' : 'steward'} you see a second group in the menu. This page collects what
-					needs one of you: new members to welcome, buddy calls to set up{isAdmin
+					As a {isAdmin ? 'admin' : 'steward'} you see a second group in the menu. This page collects
+					what needs one of you: new members to welcome, buddy calls to set up{isAdmin
 						? ', emails to check before they go out'
-						: ''} and votes. It's shared with the other {isAdmin ? 'admins and stewards' : 'stewards'}.
+						: ''} and votes. It's shared with the other {isAdmin
+						? 'admins and stewards'
+						: 'stewards'}.
 				</p>
-				<button type="button" class="mt-4 text-sm font-medium text-emerald-200 underline-offset-4 hover:underline" onclick={dismissWelcome}
-					>Got it</button
+				<button
+					type="button"
+					class="mt-4 text-sm font-medium text-emerald-200 underline-offset-4 hover:underline"
+					onclick={dismissWelcome}>Got it</button
 				>
 			</div>
 		{/if}
@@ -129,12 +133,14 @@
 					role="tab"
 					aria-selected={filter === f.id}
 					onclick={() => (filter = f.id)}
-					class="rounded-full border px-4 py-2 text-sm font-medium transition-colors {filter === f.id
+					class="rounded-full border px-4 py-2 text-sm font-medium transition-colors {filter ===
+					f.id
 						? 'border-ecohubs-dark bg-ecohubs-dark text-white'
 						: 'border-stone-300 bg-white text-stone-800 hover:border-ecohubs-dark'}"
 				>
 					{f.label}
-					{#if !loading}<span class="ml-1 font-mono text-[11px] opacity-70">{countFor(f.id)}</span>{/if}
+					{#if !loading}<span class="ml-1 font-mono text-[11px] opacity-70">{countFor(f.id)}</span
+						>{/if}
 				</button>
 			{/each}
 		</div>

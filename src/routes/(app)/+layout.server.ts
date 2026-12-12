@@ -36,7 +36,8 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 	// at the root of the issuer's host.
 	let accountUrl: string | null = null;
 	try {
-		if (env.AUTHENTIK_ISSUER_URL) accountUrl = new URL('/if/user/', env.AUTHENTIK_ISSUER_URL).toString();
+		if (env.AUTHENTIK_ISSUER_URL)
+			accountUrl = new URL('/if/user/', env.AUTHENTIK_ISSUER_URL).toString();
 	} catch {
 		accountUrl = null;
 	}

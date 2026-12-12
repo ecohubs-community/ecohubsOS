@@ -55,7 +55,11 @@
 		<span class="flex items-center gap-1.5">
 			{item.label}
 			{#if item.external}
-				<Icon icon="tabler:arrow-up-right" class="h-3.5 w-3.5 text-stone-500" aria-label="(opens in a new tab)" />
+				<Icon
+					icon="tabler:arrow-up-right"
+					class="h-3.5 w-3.5 text-stone-500"
+					aria-label="(opens in a new tab)"
+				/>
 			{/if}
 		</span>
 		{#if n > 0}

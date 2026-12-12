@@ -2,6 +2,7 @@
 	import Icon from '@iconify/svelte';
 	import { onMount } from 'svelte';
 	import { portal } from '$lib/actions/portal';
+	import { alreadyDoneMessage } from './types';
 
 	// Rendered only while active (parent guards with {#if}), so initialization
 	// happens on mount rather than via an $effect watching an `open` prop.
@@ -11,16 +12,26 @@
 		recipientEmail,
 		initialSubject = '',
 		initialBody = '',
+		expectedSentAt,
 		onClose,
-		onDone
+		onDone,
+		onConflict
 	}: {
 		kind: 'reminder' | 'buddyCall';
 		onboardingId: string;
 		recipientEmail: string;
 		initialSubject?: string;
 		initialBody?: string;
+		/**
+		 * When the reminder was last sent / the invite last went out, as this
+		 * steward's board showed it (null = never). Sent with the request so the
+		 * server can refuse if someone else got there first.
+		 */
+		expectedSentAt?: string | null;
 		onClose: () => void;
 		onDone: () => void;
+		/** Called after a 409: someone else already did it. Refresh, don't retry. */
+		onConflict?: () => void;
 	} = $props();
 
 	let subject = $state('');
@@ -29,15 +40,19 @@
 	let busy = $state<null | 'send' | 'mark' | 'copy'>(null);
 	let error = $state<string | null>(null);
 	let copied = $state(false);
+	let conflict = $state(false);
+	// Captured once, at open: the value this steward last saw.
+	let expected: string | null | undefined;
 
 	const endpoint = $derived(
 		kind === 'reminder'
 			? `/api/onboarding-board/${onboardingId}/reminder`
 			: `/api/onboarding-board/${onboardingId}/buddy-call/invite`
 	);
-	const title = $derived(kind === 'reminder' ? 'Login reminder email' : 'Buddy-call invitation');
+	const title = $derived(kind === 'reminder' ? 'Login reminder' : 'Buddy call invitation');
 
 	onMount(() => {
+		expected = expectedSentAt;
 		if (kind === 'reminder') {
 			loadReminderTemplate();
 		} else {
@@ -51,12 +66,12 @@
 		error = null;
 		try {
 			const res = await fetch(`/api/onboarding-board/${onboardingId}/enrollment-link`);
-			if (!res.ok) throw new Error('Failed to generate enrollment link');
+			if (!res.ok) throw new Error('Could not create an enrollment link');
 			const data = await res.json();
 			subject = data.template.subject;
 			body = data.template.body;
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Failed to load template';
+			error = e instanceof Error ? e.message : 'Could not load the template';
 		} finally {
 			loading = false;
 		}
@@ -76,26 +91,41 @@
 	}
 
 	async function submit(mode: 'send' | 'mark') {
-		if (busy) return;
+		if (busy || conflict) return;
 		if (mode === 'send' && (!subject.trim() || !body.trim())) {
-			error = 'Subject and body are required to send';
+			error = 'Add a subject and a message before sending.';
 			return;
 		}
 		busy = mode;
 		error = null;
+		const expectedKey =
+			kind === 'reminder' ? 'expectedReminderSentAt' : 'expectedBuddyCallInvitedAt';
 		try {
 			const res = await fetch(endpoint, {
 				method: 'POST',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ mode, subject, body })
+				body: JSON.stringify({
+					mode,
+					subject,
+					body,
+					...(expected !== undefined ? { [expectedKey]: expected } : {})
+				})
 			});
+			if (res.status === 409) {
+				// Someone else already did it. Say who, refresh, and stop here.
+				const data = await res.json().catch(() => ({}));
+				conflict = true;
+				error = alreadyDoneMessage(data);
+				onConflict?.();
+				return;
+			}
 			if (!res.ok) {
 				const data = await res.json().catch(() => ({}));
-				throw new Error(data.message || 'Request failed');
+				throw new Error(data.message || 'That did not work. Try again.');
 			}
 			onDone();
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Request failed';
+			error = e instanceof Error ? e.message : 'That did not work. Try again.';
 		} finally {
 			busy = null;
 		}
@@ -104,134 +134,150 @@
 	function handleBackdrop(e: MouseEvent) {
 		if (e.target === e.currentTarget) onClose();
 	}
+
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape') {
+			e.stopPropagation();
+			onClose();
+		}
+	}
 </script>
 
+<svelte:window onkeydown={handleKeydown} />
+
 <div
-	class="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 p-4"
+	class="fixed inset-0 z-[10000] flex items-end justify-center bg-stone-900/30 p-0 sm:items-center sm:p-4"
 	use:portal
-	role="dialog"
-	aria-modal="true"
-	tabindex="-1"
+	role="presentation"
 	onclick={handleBackdrop}
-	onkeydown={(e) => e.key === 'Escape' && onClose()}
 >
 	<div
-		class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#16161c] shadow-2xl"
+		class="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-stone-200 bg-white text-ecohubs-text sm:max-h-[90vh] sm:rounded-3xl"
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="composer-title"
 	>
-		<div class="flex items-center justify-between border-b border-white/10 px-5 py-4">
-			<div>
-				<h2 class="text-base font-semibold text-white">{title}</h2>
-				<p class="text-xs text-white/40">To: {recipientEmail}</p>
+		<div class="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4 sm:px-6">
+			<div class="min-w-0">
+				<h2 id="composer-title" class="font-serif text-xl font-medium">{title}</h2>
+				<p class="truncate text-[13px] text-stone-600">To {recipientEmail}</p>
 			</div>
 			<button
 				type="button"
 				onclick={onClose}
-				class="rounded-lg p-1.5 text-white/50 hover:bg-white/10 hover:text-white"
+				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-stone-200 text-stone-700 hover:border-ecohubs-dark"
 				aria-label="Close"
 			>
-				<Icon icon="tabler:x" class="h-5 w-5" />
+				<Icon icon="tabler:x" class="h-4.5 w-4.5" />
 			</button>
 		</div>
 
-		<div class="flex-1 space-y-3 overflow-y-auto px-5 py-4">
+		<div class="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
 			{#if loading}
 				<div class="flex h-40 items-center justify-center">
-					<Icon icon="tabler:loader-2" class="h-7 w-7 animate-spin text-white/40" />
+					<Icon icon="tabler:loader-2" class="h-7 w-7 animate-spin text-stone-400" />
 				</div>
 			{:else}
 				{#if kind === 'reminder'}
 					<div
-						class="flex items-center justify-between rounded-lg border border-white/10 bg-white/5 px-3 py-2"
+						class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-ecohubs-ivory px-3.5 py-2.5"
 					>
-						<span class="text-xs text-white/50">
-							A fresh single-use enrollment link is embedded in the body.
+						<span class="text-[13px] text-stone-700">
+							The message includes a new single-use enrollment link.
 						</span>
 						<button
 							type="button"
 							onclick={loadReminderTemplate}
 							disabled={busy !== null}
-							class="flex items-center gap-1 rounded-md px-2 py-1 text-xs text-teal-300 hover:bg-white/10"
+							class="inline-flex min-h-10 items-center gap-1 text-[13px] font-medium text-ecohubs-dark hover:text-ecohubs-deep disabled:opacity-50"
 						>
 							<Icon icon="tabler:refresh" class="h-3.5 w-3.5" />
-							Regenerate link
+							New link
 						</button>
 					</div>
 				{/if}
 
 				<div>
-					<label for="composer-subject" class="mb-1 block text-xs font-medium text-white/60">
+					<label for="composer-subject" class="mb-1 block text-[13px] font-medium text-stone-700">
 						Subject
 					</label>
-					<input
-						id="composer-subject"
-						type="text"
-						bind:value={subject}
-						class="w-full rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white focus:border-teal-400 focus:outline-none"
-					/>
+					<input id="composer-subject" type="text" bind:value={subject} class="field" />
 				</div>
 
 				<div>
-					<label for="composer-body" class="mb-1 block text-xs font-medium text-white/60">
-						Message — edit freely before sending
+					<label for="composer-body" class="mb-1 block text-[13px] font-medium text-stone-700">
+						Message <span class="font-normal text-stone-500">(edit it as much as you like)</span>
 					</label>
 					<textarea
 						id="composer-body"
 						bind:value={body}
-						rows={16}
-						class="w-full resize-y rounded-lg border border-white/10 bg-white/5 px-3 py-2 font-mono text-[13px] leading-relaxed text-white focus:border-teal-400 focus:outline-none"
+						rows={14}
+						class="field resize-y font-mono text-[13px] leading-relaxed"
 					></textarea>
 				</div>
 
 				{#if error}
 					<div
-						class="rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+						class="rounded-2xl border px-4 py-3 text-sm {conflict
+							? 'border-amber-200 bg-amber-50 text-amber-900'
+							: 'border-rose-200 bg-rose-50 text-rose-800'}"
+						role="alert"
 					>
 						{error}
+						{#if conflict}
+							<span class="mt-1 block text-[13px] text-stone-700">
+								Nothing was sent. The board has been refreshed.
+							</span>
+						{/if}
 					</div>
 				{/if}
 			{/if}
 		</div>
 
 		<div
-			class="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 px-5 py-4"
+			class="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 px-5 py-4 sm:px-6"
 		>
 			<button
 				type="button"
 				onclick={copyToClipboard}
 				disabled={busy !== null || loading}
-				class="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/80 hover:bg-white/10 disabled:opacity-40"
+				class="btn-secondary"
 			>
 				<Icon icon={copied ? 'tabler:check' : 'tabler:copy'} class="h-4 w-4" />
 				{copied ? 'Copied' : 'Copy'}
 			</button>
-			<div class="flex items-center gap-2">
-				<button
-					type="button"
-					onclick={() => submit('mark')}
-					disabled={busy !== null || loading}
-					class="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/80 hover:bg-white/10 disabled:opacity-40"
-					title="Record as sent (if you sent it yourself)"
-				>
-					{#if busy === 'mark'}
-						<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
-					{:else}
-						<Icon icon="tabler:check" class="h-4 w-4" />
-					{/if}
-					Mark as sent
-				</button>
-				<button
-					type="button"
-					onclick={() => submit('send')}
-					disabled={busy !== null || loading}
-					class="flex items-center gap-1.5 rounded-lg bg-linear-to-r from-teal-500 to-emerald-500 px-4 py-2 text-sm font-medium text-white hover:from-teal-400 hover:to-emerald-400 disabled:opacity-40"
-				>
-					{#if busy === 'send'}
-						<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
-					{:else}
-						<Icon icon="tabler:send" class="h-4 w-4" />
-					{/if}
-					Send now
-				</button>
+			<div class="flex flex-wrap items-center gap-2">
+				{#if conflict}
+					<button type="button" onclick={onClose} class="btn-primary">Close</button>
+				{:else}
+					<button
+						type="button"
+						onclick={() => submit('mark')}
+						disabled={busy !== null || loading}
+						class="btn-secondary"
+						title="Record it as sent, if you sent it yourself"
+					>
+						{#if busy === 'mark'}
+							<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
+						{:else}
+							<Icon icon="tabler:check" class="h-4 w-4" />
+						{/if}
+						Mark as sent
+					</button>
+					<button
+						type="button"
+						onclick={() => submit('send')}
+						disabled={busy !== null || loading}
+						class="btn-primary"
+					>
+						{#if busy === 'send'}
+							<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
+						{:else}
+							<Icon icon="tabler:send" class="h-4 w-4" />
+						{/if}
+						Send now
+					</button>
+				{/if}
 			</div>
 		</div>
 	</div>

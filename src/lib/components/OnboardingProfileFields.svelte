@@ -182,142 +182,150 @@
 
 {#if isLoading}
 	<div class="flex h-32 items-center justify-center">
-		<Icon icon="tabler:loader-2" class="h-6 w-6 animate-spin text-white/50" />
+		<Icon icon="tabler:loader-2" class="h-6 w-6 animate-spin text-stone-400" />
+		<span class="sr-only">Loading your profile</span>
 	</div>
 {:else}
-	<div class="space-y-4">
+	<div class="space-y-5">
 		{#if error}
 			<div
-				class="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300"
+				role="alert"
+				class="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
 			>
-				<Icon icon="tabler:alert-circle" class="h-4 w-4 shrink-0" />
+				<Icon icon="tabler:alert-circle" class="mt-0.5 h-4 w-4 shrink-0" />
 				{error}
 			</div>
 		{/if}
 
-		<!-- Avatar + Display Name row -->
-		<div class="flex flex-col gap-4 sm:flex-row sm:items-start">
-			<button
-				type="button"
-				onclick={() => fileInput.click()}
-				class="group relative h-20 w-20 shrink-0 overflow-hidden rounded-full bg-linear-to-br from-teal-400 to-emerald-600 ring-2 ring-white/20 transition-all hover:ring-white/40"
-			>
-				{#if avatarPreview}
-					<img src={avatarPreview} alt="Avatar preview" class="h-full w-full object-cover" />
-				{:else if avatarUrl}
-					<img src={avatarUrl} alt="Avatar" class="h-full w-full object-cover" />
-				{:else if auth.userImage}
-					<img src={auth.userImage} alt="Avatar" class="h-full w-full object-cover" />
-				{:else}
-					<span class="flex h-full w-full items-center justify-center text-2xl font-bold text-white">
-						{userName?.[0]?.toUpperCase() ?? '?'}
-					</span>
-				{/if}
-				<div
-					class="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100"
+		<div class="flex flex-col gap-6 sm:flex-row sm:items-start">
+			<!-- Photo -->
+			<div class="flex shrink-0 flex-col items-center gap-2">
+				<button
+					type="button"
+					onclick={() => fileInput.click()}
+					aria-label="Choose a photo"
+					class="relative flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border border-dashed border-stone-300 bg-ecohubs-ivory text-sm text-stone-600 transition-colors hover:border-ecohubs-dark"
 				>
-					<Icon icon="tabler:camera" class="h-5 w-5 text-white" />
-				</div>
-			</button>
-			<input
-				bind:this={fileInput}
-				type="file"
-				accept="image/jpeg,image/png,image/webp"
-				class="hidden"
-				onchange={handleAvatarSelect}
-			/>
-
-			<div class="flex-1">
-				<label for="ob-displayName" class="mb-1.5 block text-sm font-medium text-white/70">
-					Display name
-				</label>
+					{#if avatarPreview}
+						<img src={avatarPreview} alt="" class="h-full w-full object-cover" />
+					{:else if avatarUrl}
+						<img src={avatarUrl} alt="" class="h-full w-full object-cover" />
+					{:else if auth.userImage}
+						<img src={auth.userImage} alt="" class="h-full w-full object-cover" />
+					{:else if userName}
+						<span class="font-serif text-3xl font-medium text-ecohubs-dark">
+							{userName[0].toUpperCase()}
+						</span>
+					{:else}
+						Photo
+					{/if}
+				</button>
+				<button
+					type="button"
+					onclick={() => fileInput.click()}
+					class="min-h-10 text-[13.5px] text-ecohubs-dark underline underline-offset-2 hover:text-ecohubs-deep"
+				>
+					{avatarPreview || avatarUrl || auth.userImage ? 'Change photo' : 'Add a photo'}
+				</button>
 				<input
-					id="ob-displayName"
-					type="text"
-					bind:value={displayName}
-					placeholder="How other members will see you"
-					maxlength={100}
-					class="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-white placeholder-white/30 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400"
+					bind:this={fileInput}
+					type="file"
+					accept="image/jpeg,image/png,image/webp"
+					class="hidden"
+					onchange={handleAvatarSelect}
 				/>
 			</div>
-		</div>
 
-		<!-- Location -->
-		<div>
-			<label for="ob-location" class="mb-1.5 block text-sm font-medium text-white/70">
-				<Icon icon="tabler:map-pin" class="mr-1 inline h-4 w-4" />
-				Location
-			</label>
-			<input
-				id="ob-location"
-				type="text"
-				bind:value={location}
-				placeholder="e.g., Berlin, Germany"
-				maxlength={200}
-				class="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-white placeholder-white/30 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400"
-			/>
-		</div>
+			<div class="min-w-0 flex-1 space-y-4">
+				<div>
+					<label for="ob-displayName" class="mb-1.5 block text-[13.5px] font-medium text-stone-800">
+						Name other members see
+					</label>
+					<input
+						id="ob-displayName"
+						type="text"
+						bind:value={displayName}
+						placeholder="How other members will see you"
+						maxlength={100}
+						class="field"
+					/>
+				</div>
 
-		<!-- Bio -->
-		<div>
-			<div class="mb-1.5 flex items-center justify-between">
-				<label for="ob-bio" class="text-sm font-medium text-white/70">Bio</label>
-				<span class="text-xs text-white/30">{bio.length}/2000</span>
-			</div>
-			<textarea
-				id="ob-bio"
-				bind:value={bio}
-				placeholder="A short introduction…"
-				maxlength={2000}
-				rows={3}
-				class="w-full resize-y rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-white placeholder-white/30 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400"
-			></textarea>
-		</div>
+				<div>
+					<label for="ob-location" class="mb-1.5 block text-[13.5px] font-medium text-stone-800">
+						Where you live
+					</label>
+					<input
+						id="ob-location"
+						type="text"
+						bind:value={location}
+						placeholder="e.g. Berlin, Germany"
+						maxlength={200}
+						class="field"
+					/>
+				</div>
 
-		<!-- Contribution -->
-		<div>
-			<div class="mb-1.5 flex items-center justify-between">
-				<label for="ob-contribution" class="text-sm font-medium text-white/70">
-					How you want to contribute
+				<div>
+					<div class="mb-1.5 flex items-center justify-between">
+						<label for="ob-bio" class="text-[13.5px] font-medium text-stone-800">
+							A few lines about you
+						</label>
+						<span class="font-mono text-[11px] text-stone-500">{bio.length}/2000</span>
+					</div>
+					<textarea
+						id="ob-bio"
+						bind:value={bio}
+						placeholder="A short introduction…"
+						maxlength={2000}
+						rows={3}
+						class="field resize-y"
+					></textarea>
+				</div>
+
+				<div>
+					<div class="mb-1.5 flex items-center justify-between">
+						<label for="ob-contribution" class="text-[13.5px] font-medium text-stone-800">
+							How you want to contribute
+						</label>
+						<span class="font-mono text-[11px] text-stone-500">{contribution.length}/2000</span>
+					</div>
+					<textarea
+						id="ob-contribution"
+						bind:value={contribution}
+						placeholder="What you'd like to bring to the community…"
+						maxlength={2000}
+						rows={3}
+						class="field resize-y"
+					></textarea>
+				</div>
+
+				<label
+					class="flex cursor-pointer items-start gap-3 rounded-2xl border border-stone-200 bg-stone-50 p-4"
+				>
+					<input
+						type="checkbox"
+						bind:checked={showOnWebsite}
+						class="mt-0.5 h-4 w-4 shrink-0 rounded border-stone-300 text-ecohubs-dark focus:ring-ecohubs-dark"
+					/>
+					<span>
+						<span class="block text-sm font-medium text-ecohubs-text">
+							Show my profile on the EcoHubs website as a project contributor
+						</span>
+						<span class="mt-1 block text-[13px] leading-snug text-stone-600">
+							Shows your photo, name, bio, location and contribution publicly. If unchecked, only
+							your name and Offcoin XP / ECO balance are shown.
+						</span>
+					</span>
 				</label>
-				<span class="text-xs text-white/30">{contribution.length}/2000</span>
 			</div>
-			<textarea
-				id="ob-contribution"
-				bind:value={contribution}
-				placeholder="What you'd like to bring to the community…"
-				maxlength={2000}
-				rows={3}
-				class="w-full resize-y rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-white placeholder-white/30 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400"
-			></textarea>
 		</div>
 
-		<!-- Website Visibility -->
-		<label class="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-4">
-			<input
-				type="checkbox"
-				bind:checked={showOnWebsite}
-				class="mt-0.5 h-4 w-4 shrink-0 rounded border-white/20 bg-white/10 text-teal-500 accent-teal-500"
-			/>
-			<div>
-				<span class="text-sm font-medium text-white">
-					Display my profile on the EcoHubs website as a project contributor
-				</span>
-				<p class="mt-1 text-xs text-white/40">
-					Shows your avatar, display name, bio, location and contribution publicly. If
-					unchecked, only your display name and Offcoin XP / ECO balance are shown.
-				</p>
-			</div>
-		</label>
-
-		<!-- Saving indicator (only visible during in-flight save). The
-		     wizard's Next button drives save, so no in-form Save/Skip
-		     buttons are needed. -->
+		<!-- Shown while the wizard's "Save and continue" is saving. -->
 		{#if isSaving}
-			<div class="flex items-center justify-center gap-2 pt-2 text-sm text-white/60">
+			<p class="flex items-center gap-2 text-sm text-stone-600">
 				<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
-				{isUploadingAvatar ? 'Uploading avatar…' : 'Saving profile…'}
-			</div>
+				{isUploadingAvatar ? 'Uploading your photo…' : 'Saving your profile…'}
+			</p>
 		{/if}
 	</div>
 {/if}

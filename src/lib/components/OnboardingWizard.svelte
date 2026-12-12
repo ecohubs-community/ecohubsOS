@@ -2,7 +2,7 @@
 	import Icon from '@iconify/svelte';
 	import { onMount } from 'svelte';
 	import { browser } from '$app/environment';
-	import { fade, fly, slide } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
 	import {
 		createDefaultSteps,
 		loadSteps,
@@ -23,13 +23,69 @@
 	import PuckstackIllustration from './onboarding-illustrations/PuckstackIllustration.svelte';
 	import DiscordIllustration from './onboarding-illustrations/DiscordIllustration.svelte';
 	import PuckstackSignup from '$lib/apps/puckstack-signup/PuckstackSignup.svelte';
+	import StandaloneFrame from './StandaloneFrame.svelte';
 	import { auth } from '$lib/auth.svelte';
 	import type { Component } from 'svelte';
 
-	// The few apps a wizard step can open inline. The desktop's app registry
-	// is gone, so the wizard keeps its own short list.
+	// The few components a wizard step can open in a dialog. The old app
+	// registry is gone, so the wizard keeps its own short list.
 	const STEP_APPS: Record<string, { component: Component; title: string }> = {
-		'puckstack-signup': { component: PuckstackSignup, title: 'Join Puckstack' }
+		'puckstack-signup': { component: PuckstackSignup, title: 'Join EcoHubs on Puckstack' }
+	};
+
+	// What the page says about each step. The step tree (ids, order, what
+	// counts as done) stays in stepManager; this is only the wording, kept
+	// here so the copy matches the page around it.
+	const STEP_COPY: Record<
+		string,
+		{ listTitle: string; note: string; title: string; intro: string }
+	> = {
+		manifesto: {
+			listTitle: 'Sign the manifesto',
+			note: 'About two minutes to read',
+			title: 'Sign the manifesto',
+			intro:
+				"It's what we agree on before anything else. Read it to the end, then press and hold the button to sign."
+		},
+		profile: {
+			listTitle: 'Your profile',
+			note: 'Optional',
+			title: 'Your profile',
+			intro:
+				'We filled in what we could from your application. Change what you like, or skip it and finish later on your profile page.'
+		},
+		puckstack: {
+			listTitle: 'Puckstack account',
+			note: 'For tasks, for now',
+			title: 'Make a Puckstack account',
+			intro:
+				"Our task board runs on Puckstack for now. It's where you pick up work and earn XP and ECO. The board will move into ecohubsOS later, and your points will come with it."
+		},
+		discord: {
+			listTitle: 'Discord',
+			note: 'Connect and say hello',
+			title: 'Join us on Discord',
+			intro:
+				'Day-to-day conversation happens on Discord. Connecting your account gives you the Member role there.'
+		}
+	};
+
+	const SUBSTEP_COPY: Record<string, { title: string; note: string; action: string }> = {
+		'puckstack-signup': {
+			title: 'Make your Puckstack account',
+			note: 'You sign in to Puckstack with Google or GitHub, so there is no new password.',
+			action: 'Make my account'
+		},
+		'discord-connect': {
+			title: 'Connect your Discord account',
+			note: 'Opens Discord to confirm, then brings you back here.',
+			action: 'Connect Discord'
+		},
+		'discord-introduce': {
+			title: 'Say hello in the community',
+			note: "Where you are, what brought you, what you'd like to work on. Tick this off once you've posted.",
+			action: 'Mark as done'
+		}
 	};
 
 	function getAppDef(appId: string): { component: Component; title: string } | null {
@@ -47,9 +103,8 @@
 	// Welcome screen name: prefer the displayName the user entered in
 	// the profile step (live in the auth store after profile save),
 	// then the prop value (their Authentik name), then a safe default.
-	let welcomeName = $derived(
-		auth.user?.displayName?.trim() || userName || 'Member'
-	);
+	let welcomeName = $derived(auth.user?.displayName?.trim() || userName || 'Member');
+	let firstName = $derived(welcomeName.split(/\s+/)[0] || welcomeName);
 
 	// State
 	let steps = $state<Step[]>(createDefaultSteps());
@@ -66,22 +121,8 @@
 	let profileFields = $state<{ save: () => Promise<void>; isBusy: () => boolean } | null>(null);
 	let isSavingProfile = $state(false);
 
-	// Per-step accordion state for the description block. Set of step ids
-	// that are currently expanded. Default = collapsed; user opens it on
-	// demand. Persists per session (not across reloads).
-	let expandedDescriptions = $state(new Set<string>());
-
-	function toggleDescription(stepId: string) {
-		const next = new Set(expandedDescriptions);
-		if (next.has(stepId)) next.delete(stepId);
-		else next.add(stepId);
-		expandedDescriptions = next;
-	}
-
 	// Derived
 	let currentStep = $derived(steps[currentStepIndex]);
-	let completedStepCount = $derived(steps.filter((s) => s.completed).length);
-	let progressPercent = $derived(Math.round((completedStepCount / steps.length) * 100));
 	let allDone = $derived(steps.every((s) => s.completed));
 	// Profile step lets the user advance unconditionally — the Next click
 	// itself saves the form. All other steps still gate on completion.
@@ -155,6 +196,13 @@
 		// state synchronously and recompute frontier/canGoNext immediately.
 		steps = markSubStepCompleted(steps, stepId, sub.id);
 		refreshFromLocalStorage();
+	}
+
+	// "Skip for now" on the profile step: the substep is optional, so it is
+	// marked done without saving the form, exactly like any optional substep.
+	function skipProfile() {
+		const sub = steps.find((s) => s.id === 'profile')?.subSteps?.[0];
+		if (sub) handleSubSkip('profile', sub);
 	}
 
 	function markManifestoSubstepDone() {
@@ -265,383 +313,290 @@
 		};
 	});
 
-	// Step icons for the sidebar
-	const STEP_ICONS = [
-		'tabler:wallet',
-		'tabler:package',
-		'tabler:brand-discord',
-		'tabler:messages',
-		'tabler:chart-bar'
-	];
+	let isLastStep = $derived(currentStepIndex === steps.length - 1);
+	let currentCopy = $derived(currentStep ? STEP_COPY[currentStep.id] : undefined);
+	let currentOptional = $derived(currentStep?.subSteps?.every((s) => s.optional) ?? false);
+	let blockedHint = $derived(
+		currentStep?.id === 'manifesto'
+			? 'Sign the manifesto to continue.'
+			: 'Finish the tasks above to continue.'
+	);
 </script>
 
-{#if showCompletion}
-	<OnboardingComplete userName={welcomeName} onEnter={handleComplete} />
-{:else}
-	<div
-		class="flex min-h-full flex-col items-center justify-center px-3 py-4 sm:px-4 sm:py-8 md:px-6"
-		transition:fade={{ duration: 200 }}
-	>
-		<!-- Wizard container — bounded to viewport height with internal
-		     scrolling so a long form (e.g. profile setup) never pushes
-		     the wizard footer (Back / Next) off-screen. -->
-		<div
-			class="flex max-h-[calc(100dvh-2rem)] min-h-[80vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-white/5 shadow-2xl backdrop-blur-2xl sm:max-h-[calc(80dvh-4rem)] sm:rounded-3xl"
-			in:fly={{ y: 20, duration: 600, delay: 200 }}
-		>
-			<!-- Progress bar -->
-			<div class="h-1 w-full bg-white/5">
-				<div
-					class="h-full bg-gradient-to-r from-emerald-500 to-amber-500 transition-all duration-700 ease-out"
-					style:width="{progressPercent}%"
-				></div>
-			</div>
+<StandaloneFrame>
+	{#snippet aside()}
+		{#if showCompletion}
+			All done
+		{:else}
+			<span class="hidden sm:inline">Setting up your membership &middot;&nbsp;</span>Step {currentStepIndex +
+				1}
+			of {steps.length}
+		{/if}
+	{/snippet}
 
-			<!-- Header -->
-			<div
-				class="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 py-3 sm:px-6 sm:py-4"
-			>
-				<div class="min-w-0 flex-1">
-					<h2 class="truncate text-base font-bold text-white sm:text-lg">Setup Your Account</h2>
-					<p class="text-sm text-solar-100/50">
-						Step {currentStepIndex + 1} of {steps.length}
-						{#if allDone}
-							— All steps completed!
-						{/if}
-					</p>
-				</div>
-				<span class="shrink-0 rounded-full bg-white/10 px-2.5 py-1 text-xs font-medium text-white/70 sm:px-3 sm:text-sm">
-					{completedStepCount}/{steps.length}
-				</span>
-			</div>
+	<div class="mx-auto max-w-[1100px] px-5 pt-10 pb-16 sm:px-6 sm:pt-11 sm:pb-20">
+		<h1 class="font-serif text-[2rem] leading-tight font-medium tracking-tight sm:text-[2.5rem]">
+			Welcome to EcoHubs, <span class="story">{firstName}</span>.
+		</h1>
+		<p class="mt-3 max-w-[640px] text-base leading-relaxed text-stone-600 sm:text-[17px]">
+			Your application was accepted. Four short steps and you're a member. You can stop and come
+			back; we keep your place.
+		</p>
 
-			<div class="flex min-h-0 flex-1 flex-col md:flex-row">
-				<!-- Step sidebar (desktop) / horizontal stepper (mobile) -->
-				<nav
-					class="shrink-0 border-b border-white/10 bg-white/[0.03] md:w-64 md:overflow-y-auto md:border-b-0 md:border-r"
-				>
-					<!-- Mobile: horizontal stepper -->
-					<div class="flex overflow-x-auto px-4 py-3 md:hidden">
-						{#each steps as step, i (step.id)}
-							<button
-								type="button"
-								class="flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors
-									{i === currentStepIndex
-									? 'bg-white/10 text-white'
-									: step.completed
-										? 'text-emerald-400'
-										: i <= frontierIndex
-											? 'text-white/50 hover:text-white/70'
-											: 'cursor-not-allowed text-white/20'}"
-								onclick={() => goToStep(i)}
-								disabled={i > frontierIndex}
+		<div class="mt-8 flex flex-col gap-6 sm:mt-9 lg:flex-row lg:items-start lg:gap-8">
+			<!-- Step indicator: four across on phones and tablets, a list beside
+			     the card on wide screens. Steps up to the first unfinished one can
+			     be revisited. -->
+			<ol class="grid grid-cols-4 gap-1 lg:flex lg:w-[270px] lg:shrink-0 lg:flex-col">
+				{#each steps as step, i (step.id)}
+					{@const isCurrent = i === currentStepIndex && !showCompletion}
+					{@const done = step.completed}
+					{@const copy = STEP_COPY[step.id]}
+					<li>
+						<button
+							type="button"
+							class="flex w-full flex-col items-center gap-1.5 rounded-2xl px-1 py-2.5 text-center transition-colors lg:flex-row lg:gap-3.5 lg:px-3.5 lg:py-3 lg:text-left
+								{isCurrent ? 'bg-ecohubs-ivory' : i <= frontierIndex ? 'hover:bg-ecohubs-ivory/60' : ''}
+								disabled:cursor-not-allowed"
+							aria-current={isCurrent ? 'step' : undefined}
+							onclick={() => {
+								showCompletion = false;
+								goToStep(i);
+							}}
+							disabled={i > frontierIndex}
+						>
+							<span
+								class="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full text-[13px] font-semibold
+									{done
+									? 'bg-ecohubs-dark text-white'
+									: isCurrent
+										? 'border-2 border-ecohubs-dark bg-white text-ecohubs-dark'
+										: 'border border-stone-300 bg-white text-stone-600'}"
 							>
-								{#if step.completed}
+								{#if done}
 									<Icon icon="tabler:check" class="h-4 w-4" />
+									<span class="sr-only">Done:</span>
 								{:else}
-									<span class="flex h-5 w-5 items-center justify-center rounded-full border border-current text-xs">
-										{i + 1}
-									</span>
+									{i + 1}
 								{/if}
-								<span class="whitespace-nowrap text-xs">
-									{step.shortTitle ?? step.title.split(' ')[0]}
-								</span>
-							</button>
-						{/each}
-					</div>
-
-					<!-- Desktop: vertical step list -->
-					<div class="hidden flex-col py-4 md:flex">
-						{#each steps as step, i (step.id)}
-							<button
-								type="button"
-								class="group flex w-full items-center gap-3 px-5 py-3 text-left transition-colors
-									{i === currentStepIndex
-									? 'border-r-2 border-amber-400 bg-white/10 text-white'
-									: step.completed
-										? 'text-emerald-400 hover:bg-white/5'
-										: i <= frontierIndex
-											? 'text-white/50 hover:bg-white/5 hover:text-white/70'
-											: 'cursor-not-allowed text-white/20'}"
-								onclick={() => goToStep(i)}
-								disabled={i > frontierIndex}
-							>
-								<div
-									class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors
-										{step.completed
-										? 'bg-emerald-500/20 text-emerald-400'
-										: i === currentStepIndex
-											? 'bg-amber-500/20 text-amber-400'
-											: 'bg-white/5 text-white/40'}"
+							</span>
+							<span class="text-xs font-medium text-stone-800 lg:hidden">
+								{step.shortTitle ?? copy?.listTitle ?? step.title}
+							</span>
+							<span class="hidden min-w-0 flex-col gap-0.5 lg:flex">
+								<span class="text-[15px] font-semibold text-ecohubs-text"
+									>{copy?.listTitle ?? step.title}</span
 								>
-									{#if step.completed}
-										<Icon icon="tabler:check" class="h-4 w-4" />
-									{:else}
-										<Icon icon={step.icon ?? STEP_ICONS[i] ?? 'tabler:circle'} class="h-4 w-4" />
-									{/if}
-								</div>
-								<div class="min-w-0 flex-1">
-									<p class="truncate text-sm font-medium">{step.title}</p>
-									{#if step.subSteps}
-										<p class="text-xs opacity-60">
-											{step.subSteps.filter((s) => s.completed).length}/{step.subSteps.length} tasks
-										</p>
-									{/if}
-								</div>
-							</button>
-						{/each}
-					</div>
-				</nav>
+								{#if copy?.note}
+									<span class="text-[13px] text-stone-600">{copy.note}</span>
+								{/if}
+							</span>
+						</button>
+					</li>
+				{/each}
+			</ol>
 
-				<!-- Main content area — internal scrolling so the wizard
-				     footer (Back/Next) stays anchored on long forms. -->
-				<div class="flex min-h-0 flex-1 flex-col">
-					{#if currentStep}
-						{#key currentStep.id}
-							<div class="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6" transition:fade={{ duration: 150 }}>
-								<!-- Inner column: lets per-step illustration blocks
-								     anchor to the bottom via `mt-auto`. -->
-								<div class="flex min-h-full flex-col">
-								<!-- Step title -->
-								<div class="mb-4 sm:mb-6">
-									<div class="mb-1 flex items-center gap-2">
-										<div
-											class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-amber-500/20"
-										>
-											<Icon
-												icon={currentStep.icon ?? STEP_ICONS[currentStepIndex] ?? 'tabler:circle'}
-												class="h-4 w-4 text-amber-400"
-											/>
-										</div>
-										<h3 class="text-lg font-bold text-white sm:text-xl">{currentStep.title}</h3>
-									</div>
-									<p class="ml-9 text-xs text-solar-100/50 sm:text-sm">
-										{currentStep.id === 'profile'
-											? 'Optional — fill it in now or skip and finish later.'
-											: currentStep.id === 'manifesto'
-												? 'Read the full manifesto, then press and hold the sign button.'
-												: 'Complete all tasks below to proceed to the next step.'}
-									</p>
-									{#if currentStep.description}
-										{@const isOpen = expandedDescriptions.has(currentStep.id)}
-										<div class="ml-9 mt-3">
-											<button
-												type="button"
-												onclick={() => toggleDescription(currentStep.id)}
-												aria-expanded={isOpen}
-												class="inline-flex items-center gap-1.5 text-xs font-medium text-white/55 transition-colors hover:text-white/80 sm:text-sm"
-											>
-												<Icon
-													icon="tabler:chevron-right"
-													class="h-3.5 w-3.5 transition-transform {isOpen ? 'rotate-90' : ''}"
-												/>
-												{isOpen ? 'Hide details' : 'What is this step about?'}
-											</button>
-											{#if isOpen}
-												<p
-													class="mt-2 text-xs leading-relaxed text-white/70 sm:text-sm"
-													transition:slide={{ duration: 150 }}
-												>
-													{currentStep.description}
-												</p>
-											{/if}
-										</div>
-									{/if}
-								</div>
+			<section class="card min-w-0 flex-1 rounded-3xl p-6 sm:p-8">
+				{#if showCompletion}
+					<OnboardingComplete onEnter={handleComplete} />
+				{:else if currentStep}
+					{#key currentStep.id}
+						<div in:fade={{ duration: 150 }}>
+							<p class="kicker text-emerald-700">
+								Step {currentStepIndex + 1} of {steps.length}{currentOptional ? ' · optional' : ''}
+							</p>
+							<h2 class="mt-2 font-serif text-[1.75rem] leading-tight font-medium">
+								{currentCopy?.title ?? currentStep.title}
+							</h2>
+							{#if currentCopy?.intro}
+								<p class="mt-2.5 max-w-[560px] text-[15.5px] leading-relaxed text-stone-600">
+									{currentCopy.intro}
+								</p>
+							{/if}
 
-								<!--
-									Profile step renders its form inline rather than
-									opening a modal app — simpler UX (no "open this"
-									indirection) for what is really just a small form.
-								-->
+							<div class="mt-6">
 								{#if currentStep.id === 'manifesto'}
 									{@const signed = currentStep.subSteps?.[0]?.completed ?? false}
-									<OnboardingManifesto
-										{signed}
-										onSigned={() => markManifestoSubstepDone()}
-									/>
+									<OnboardingManifesto {signed} onSigned={() => markManifestoSubstepDone()} />
 								{:else if currentStep.id === 'profile'}
 									<OnboardingProfileFields
 										bind:this={profileFields}
 										onSaved={() => markProfileSubstepDone()}
 									/>
 								{:else if currentStep.subSteps}
-									<div class="space-y-3">
+									<ol class="space-y-3">
 										{#each currentStep.subSteps as sub, i (sub.id)}
 											{@const enabled = isSubStepEnabled(currentStep, i)}
 											{@const btn = getActionButton(sub)}
-											<div
-												class="flex flex-wrap items-center gap-3 rounded-xl border px-3 py-3 transition-all sm:flex-nowrap sm:gap-4 sm:px-4
+											{@const subCopy = SUBSTEP_COPY[sub.id]}
+											<li
+												class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl border px-4 py-4 sm:px-5
 													{sub.completed
-													? 'border-emerald-500/20 bg-emerald-500/5'
+													? 'border-emerald-200 bg-emerald-50/60'
 													: enabled
-														? 'border-white/10 bg-white/5'
-														: 'border-white/5 bg-white/[0.02] opacity-50'}"
+														? 'border-stone-200 bg-white'
+														: 'border-stone-200 bg-stone-50'}"
 											>
-												<!-- Status icon -->
-												<div
-													class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full
-														{sub.completed
-														? 'bg-emerald-500/20'
-														: enabled
-															? 'bg-white/10'
-															: 'bg-white/5'}"
-												>
-													{#if sub.completed}
-														<Icon icon="tabler:check" class="h-4 w-4 text-emerald-400" />
-													{:else if enabled}
-														<span class="text-sm font-medium text-white/60">{i + 1}</span>
-													{:else}
-														<Icon icon="tabler:lock" class="h-3.5 w-3.5 text-white/30" />
-													{/if}
-												</div>
-
-												<!-- Text -->
-												<div class="flex-1">
-													<p
-														class="text-sm font-medium {sub.completed
-															? 'text-emerald-300'
-															: 'text-white'}"
-													>
-														{sub.title}
-													</p>
-													<p class="text-xs text-white/40">
-														{sub.completed
-															? 'Completed'
+												<div class="flex min-w-0 flex-1 basis-60 items-start gap-3">
+													<span
+														class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold
+															{sub.completed
+															? 'bg-ecohubs-dark text-white'
 															: enabled
-																? 'Ready'
-																: 'Complete previous task first'}
-													</p>
+																? 'bg-ecohubs-ivory text-ecohubs-dark'
+																: 'bg-stone-100 text-stone-500'}"
+													>
+														{#if sub.completed}
+															<Icon icon="tabler:check" class="h-4 w-4" />
+														{:else if enabled}
+															{i + 1}
+														{:else}
+															<Icon icon="tabler:lock" class="h-3.5 w-3.5" />
+														{/if}
+													</span>
+													<span class="flex min-w-0 flex-col gap-0.5">
+														<span
+															class="text-[15.5px] font-semibold {enabled || sub.completed
+																? 'text-ecohubs-text'
+																: 'text-stone-500'}">{subCopy?.title ?? sub.title}</span
+														>
+														<span class="text-[13.5px] leading-snug text-stone-600">
+															{sub.completed
+																? 'Done'
+																: enabled
+																	? (subCopy?.note ?? 'Ready')
+																	: 'Finish the task above first.'}
+														</span>
+													</span>
 												</div>
 
-												<!-- Action button (+ optional Skip) -->
 												{#if !sub.completed && btn && enabled}
-													<div class="flex shrink-0 items-center gap-2">
+													<div class="flex shrink-0 flex-wrap items-center gap-2">
 														<button
 															type="button"
-															onclick={() =>
-																handleSubAction(currentStep.id, sub)}
-															class="rounded-lg bg-amber-500/20 px-4 py-2 text-sm font-medium text-amber-300 transition-colors hover:bg-amber-500/30"
+															onclick={() => handleSubAction(currentStep.id, sub)}
+															class={btn.type === 'none' ? 'btn-secondary' : 'btn-primary'}
 														>
-															{btn.label}
+															{subCopy?.action ?? btn.label}
 														</button>
 														{#if sub.optional}
 															<button
 																type="button"
-																onclick={() =>
-																	handleSubSkip(currentStep.id, sub)}
-																class="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white/60 transition-colors hover:bg-white/10 hover:text-white/80"
+																onclick={() => handleSubSkip(currentStep.id, sub)}
+																class="btn-secondary"
 															>
 																Skip
 															</button>
 														{/if}
 													</div>
 												{:else if sub.completed && btn?.type === 'url'}
-													<!-- Allow re-opening external URLs even if completed -->
+													<!-- External links can be reopened after they are done. -->
 													<button
 														type="button"
-														onclick={() =>
-															handleSubAction(currentStep.id, sub)}
-														class="shrink-0 rounded-lg bg-white/5 px-4 py-2 text-sm font-medium text-white/40 transition-colors hover:bg-white/10 hover:text-white/60"
+														onclick={() => handleSubAction(currentStep.id, sub)}
+														class="btn-secondary shrink-0"
 													>
-														Revisit
+														Open again
 													</button>
 												{/if}
-											</div>
+											</li>
 										{/each}
-									</div>
+									</ol>
 								{/if}
 
-								<!-- Per-step illustration (anchored to the bottom of
-								     the step body via mt-auto). Aimed at giving the
-								     user a visual sense of what the step is about. -->
-								{#if currentStep.id === 'puckstack'}
-									<div class="mt-auto pt-6">
-										<PuckstackIllustration />
-									</div>
-								{:else if currentStep.id === 'discord'}
-									{#if discordNotice}
-										<p
-											role="alert"
-											class="mt-4 rounded-lg border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
-										>
-											{discordNotice}
-										</p>
-									{/if}
-									<div class="mt-auto pt-6">
-										<DiscordIllustration />
-									</div>
+								{#if currentStep.id === 'discord' && discordNotice}
+									<p
+										role="alert"
+										class="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+									>
+										<Icon icon="tabler:alert-circle" class="mt-0.5 h-4 w-4 shrink-0" />
+										<span>{discordNotice}</span>
+									</p>
 								{/if}
-								</div>
+
+								{#if currentStep.id === 'puckstack'}
+									<div class="mt-6"><PuckstackIllustration /></div>
+								{:else if currentStep.id === 'discord'}
+									<div class="mt-6"><DiscordIllustration /></div>
+								{/if}
 							</div>
-						{/key}
+						</div>
+					{/key}
+
+					<!-- Moving on. The profile step saves on "Save and continue"; every
+					     other step waits until its tasks are done. -->
+					<div class="mt-8 flex flex-wrap items-center gap-3">
+						{#if allDone}
+							<button
+								type="button"
+								onclick={handleFinishSetup}
+								class="btn-primary px-6 py-3 text-[15px]"
+							>
+								Finish
+							</button>
+						{:else if currentStep.id === 'profile'}
+							<button
+								type="button"
+								onclick={goNext}
+								disabled={!canGoNext}
+								class="btn-primary px-6 py-3 text-[15px]"
+							>
+								{#if isSavingProfile}
+									<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
+									Saving…
+								{:else}
+									Save and continue
+								{/if}
+							</button>
+							<button
+								type="button"
+								onclick={skipProfile}
+								disabled={isSavingProfile}
+								class="btn-secondary px-6 py-3 text-[15px]"
+							>
+								Skip for now
+							</button>
+						{:else}
+							<button
+								type="button"
+								onclick={goNext}
+								disabled={!canGoNext}
+								class="btn-primary px-6 py-3 text-[15px]"
+							>
+								{isLastStep ? 'Finish' : 'Continue'}
+							</button>
+							{#if !canGoNext && !currentStep.completed}
+								<p class="text-sm text-stone-500">{blockedHint}</p>
+							{/if}
+						{/if}
+					</div>
+
+					{#if completeError}
+						<p
+							role="alert"
+							class="mt-4 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+						>
+							<Icon icon="tabler:alert-circle" class="mt-0.5 h-4 w-4 shrink-0" />
+							<span>{completeError}</span>
+						</p>
 					{/if}
 
-					<!-- Navigation -->
-					<div
-						class="flex shrink-0 items-center justify-between border-t border-white/10 bg-white/[0.03] px-4 py-3 sm:px-6 sm:py-4"
-					>
+					{#if canGoBack}
 						<button
 							type="button"
 							onclick={goBack}
-							disabled={!canGoBack}
-							class="flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium text-white/60 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-white/60"
+							class="mt-4 inline-flex min-h-10 items-center text-sm text-stone-600 underline underline-offset-2 hover:text-ecohubs-dark"
 						>
-							<Icon icon="tabler:arrow-left" class="h-4 w-4" />
-							Back
+							Back a step
 						</button>
-
-						<div class="flex items-center gap-3">
-							{#if completeError}
-								<p role="alert" class="text-sm text-red-300">{completeError}</p>
-							{/if}
-							{#if allDone}
-								<button
-									type="button"
-									onclick={handleFinishSetup}
-									class="flex items-center gap-2 rounded-lg bg-gradient-to-r from-emerald-500 to-amber-500 px-6 py-2.5 text-sm font-bold text-solar-900 shadow-lg transition-all hover:scale-105 hover:shadow-xl active:scale-95"
-								>
-									Finish Setup
-									<Icon icon="tabler:sparkles" class="h-4 w-4" />
-								</button>
-							{:else}
-								<div class="group relative">
-									<button
-										type="button"
-										onclick={goNext}
-										disabled={!canGoNext}
-										class="flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-white/10"
-									>
-										{#if isSavingProfile}
-											<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
-											Saving…
-										{:else}
-											Next
-											<Icon icon="tabler:arrow-right" class="h-4 w-4" />
-										{/if}
-									</button>
-									{#if !canGoNext && !currentStep?.completed && currentStep?.id !== 'profile' && !isSavingProfile}
-										<span
-											class="pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 whitespace-nowrap rounded border border-white/10 bg-solar-900 px-2 py-1 text-xs text-white/60 opacity-0 transition-opacity group-hover:opacity-100"
-										>
-											Complete all tasks to continue
-										</span>
-									{/if}
-								</div>
-							{/if}
-						</div>
-					</div>
-				</div>
-			</div>
+					{/if}
+				{/if}
+			</section>
 		</div>
 	</div>
-{/if}
+</StandaloneFrame>
 
-<!-- Inline app frame (rendered as modal overlay) -->
+<!-- Puckstack sign-up opens in a dialog over the wizard. -->
 {#if activeApp}
-	<OnboardingAppFrame
-		component={activeApp.component}
-		title={activeApp.title}
-		onClose={closeApp}
-	/>
+	<OnboardingAppFrame component={activeApp.component} title={activeApp.title} onClose={closeApp} />
 {/if}

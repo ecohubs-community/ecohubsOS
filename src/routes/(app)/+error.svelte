@@ -2,7 +2,10 @@
 	import { page } from '$app/state';
 </script>
 
-<svelte:head><title>{page.status === 403 ? 'Not for you yet' : 'Something went wrong'} · ecohubsOS</title></svelte:head>
+<svelte:head
+	><title>{page.status === 403 ? 'Not for you yet' : 'Something went wrong'} · ecohubsOS</title
+	></svelte:head
+>
 
 <div class="max-w-xl">
 	<p class="kicker mb-3">{page.status}</p>

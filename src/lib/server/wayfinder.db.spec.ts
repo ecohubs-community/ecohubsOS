@@ -42,7 +42,7 @@ describe('marking a video watched', () => {
 		const a = await seedUser(db);
 		const b = await seedUser(db);
 
-		await markVideoWatched(a.id, 'desktop-intro', null);
+		await markVideoWatched(a.id, 'membership-profile', null);
 
 		expect(await rowsFor(a.id)).toHaveLength(1);
 		expect(await rowsFor(b.id)).toHaveLength(0);
@@ -82,11 +82,11 @@ describe('reading back progress', () => {
 	it('returns what the member has actually watched', async () => {
 		const member = await seedUser(db);
 		await markVideoWatched(member.id, 'voting', null);
-		await markVideoWatched(member.id, 'desktop-intro', null);
+		await markVideoWatched(member.id, 'membership-profile', null);
 
 		const watched = await getWatchedVideos(member.id, null);
 
-		expect(watched.map((w) => w.videoId).sort()).toEqual(['desktop-intro', 'voting']);
+		expect(watched.map((w) => w.videoId).sort()).toEqual(['membership-profile', 'voting']);
 	});
 
 	it('credits the welcome video to members who watched it before Wayfinder', async () => {

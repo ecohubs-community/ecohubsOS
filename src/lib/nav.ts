@@ -1,4 +1,10 @@
-import { allowed, type Capability, type MemberContext, type Role, isAtLeastRole } from '$lib/policy';
+import {
+	allowed,
+	type Capability,
+	type MemberContext,
+	type Role,
+	isAtLeastRole
+} from '$lib/policy';
 
 /**
  * Every page in ecohubsOS, as the sidebar lists it.
@@ -64,6 +70,9 @@ export const ADMIN_NAV: NavItem[] = [
 	{ id: 'logs', label: 'System logs', href: '/org/logs', requires: 'admin.apps' }
 ];
 
+/** Every page item, for looking one up by id. */
+export const ALL_NAV: NavItem[] = [...MAIN_NAV, ...TOOLS_NAV, ...ORG_NAV, ...ADMIN_NAV];
+
 export function canSee(item: NavItem, ctx: MemberContext, role: Role): boolean {
 	if (item.minRole && !isAtLeastRole(role, item.minRole)) return false;
 	if (item.requires && !allowed(item.requires, ctx)) return false;
@@ -80,10 +89,9 @@ export function visible(items: NavItem[], ctx: MemberContext, role: Role): NavIt
  */
 export function activeNavId(pathname: string): string | null {
 	const match = ALL_NAV.filter((i) => !i.external)
-		.filter((i) => (i.href === '/' ? pathname === '/' : pathname === i.href || pathname.startsWith(i.href + '/')))
+		.filter((i) =>
+			i.href === '/' ? pathname === '/' : pathname === i.href || pathname.startsWith(i.href + '/')
+		)
 		.sort((a, b) => b.href.length - a.href.length)[0];
 	return match?.id ?? null;
 }
-
-/** Every page item, for looking one up by id. */
-export const ALL_NAV: NavItem[] = [...MAIN_NAV, ...TOOLS_NAV, ...ORG_NAV, ...ADMIN_NAV];
