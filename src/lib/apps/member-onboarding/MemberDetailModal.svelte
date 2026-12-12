@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { portal } from '$lib/actions/portal';
+	import { auth } from '$lib/auth.svelte';
 	import {
 		type OnboardingDetail,
 		STAGE_META,
@@ -37,6 +38,15 @@
 	let showLogForm = $state(false);
 	let logDate = $state('');
 	let logWith = $state('');
+
+	// Usually the person logging the call is the one who held it, so start
+	// with their name. They can change it if a different steward did.
+	function openLogForm() {
+		if (!logWith.trim()) {
+			logWith = auth.user?.displayName?.trim() || auth.user?.name?.trim() || '';
+		}
+		showLogForm = true;
+	}
 	let logBusy = $state(false);
 	let skipBusy = $state(false);
 	let dormantBusy = $state(false);
@@ -454,7 +464,7 @@
 						</p>
 						{#if !showLogForm}
 							<div class="mt-3.5 flex flex-wrap gap-2">
-								<button type="button" class="btn-primary" onclick={() => (showLogForm = true)}>
+								<button type="button" class="btn-primary" onclick={openLogForm}>
 									Log the call
 								</button>
 								<button
@@ -566,7 +576,7 @@
 								{detail.buddyCallInvitedAt ? 'Send another invite' : 'Write the invite'}
 							</button>
 							{#if !showLogForm}
-								<button type="button" class={quiet} onclick={() => (showLogForm = true)}>
+								<button type="button" class={quiet} onclick={openLogForm}>
 									{detail.buddyCallAt ? 'Update the logged call' : 'Log the call'}
 								</button>
 							{/if}
