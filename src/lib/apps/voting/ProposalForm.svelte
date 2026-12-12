@@ -2,7 +2,7 @@
 	import Icon from '@iconify/svelte';
 	import MarkdownEditor from './MarkdownEditor.svelte';
 	import type { ProposalType, TagOption } from './types';
-	import { os } from '$lib/os.svelte';
+	import { beforeNavigate } from '$app/navigation';
 
 	interface Props {
 		availableTags: TagOption[];
@@ -66,11 +66,11 @@
 		if (confirmDiscard()) onCancel();
 	}
 
-	// Guard the OS-level close (X button + backdrop click). Returns
-	// false to block the close when the user declines the prompt.
-	$effect(() => {
-		os.setCloseGuard(() => confirmDiscard());
-		return () => os.setCloseGuard(null);
+	// Leaving for another page inside ecohubsOS asks first, the same way
+	// Cancel does. Reloads and tab closes are covered by the handler below.
+	beforeNavigate((nav) => {
+		if (nav.type === 'leave') return;
+		if (!confirmDiscard()) nav.cancel();
 	});
 
 	// Browser-level navigation / tab close. The browser displays a

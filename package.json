@@ -55,6 +55,10 @@
 		"vitest-browser-svelte": "^2.0.1"
 	},
 	"dependencies": {
+		"@fontsource-variable/fraunces": "^5.3.1",
+		"@fontsource-variable/inter": "^5.3.1",
+		"@fontsource-variable/jetbrains-mono": "^5.3.1",
+		"@fontsource/pridi": "^5.3.1",
 		"@iconify/svelte": "^5.1.0",
 		"@iocium/favicon-extractor": "^1.1.0",
 		"@offcoin/sdk": "^0.0.12",

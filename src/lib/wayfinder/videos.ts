@@ -61,16 +61,6 @@ export const WAYFINDER_VIDEOS: WayfinderVideo[] = [
 		durationSeconds: 649
 	},
 	{
-		id: 'desktop-intro',
-		title: 'Getting around the desktop',
-		description:
-			'A tour of ecohubsOS itself — the dock, All Apps, windows, and where to find the things you need.',
-		src: '/videos/wayfinder/desktop-intro.mp4',
-		rewardEco: 10,
-		tags: ['Start here', 'ecohubsOS'],
-		durationSeconds: 243
-	},
-	{
 		id: 'membership-profile',
 		title: 'Your membership profile',
 		description:

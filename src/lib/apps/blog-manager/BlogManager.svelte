@@ -2,7 +2,7 @@
 	import HelpSection from '$lib/components/HelpSection.svelte';
 	import Icon from '@iconify/svelte';
 	import { fade, slide } from 'svelte/transition';
-	import { os } from '$lib/os.svelte';
+	import { goto } from '$app/navigation';
 
 	interface DraftWithProposal {
 		id: string;
@@ -43,7 +43,7 @@
 	}
 
 	function openProposal(proposalId: string) {
-		os.openApp('voting', { proposalId });
+		goto(`/votes?proposal=${encodeURIComponent(proposalId)}`);
 	}
 
 	function formatDate(dateString: string): string {

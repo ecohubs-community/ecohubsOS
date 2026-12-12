@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { os } from '$lib/os.svelte';
 	import { markSubStepCompletedById } from '$lib/onboarding/stepManager';
 	import Icon from '@iconify/svelte';
 	import { onMount } from 'svelte';
 
 	type Status = 'idle' | 'loading' | 'error' | 'pending-return';
+
+	/** Called once the account is linked, so the onboarding step can close this. */
+	let { onDone }: { onDone?: () => void } = $props();
 
 	let status = $state<Status>('idle');
 	let verifying = $state(false);
@@ -20,7 +22,7 @@
 		// still reference it — mark it complete too so existing in-progress
 		// users don't get stuck on it.
 		markSubStepCompletedById('puckstack-copy-id');
-		os.closeApp();
+		onDone?.();
 	}
 
 	async function handleJoin() {

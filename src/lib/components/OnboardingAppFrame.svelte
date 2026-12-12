@@ -41,7 +41,7 @@
 		<div class="flex-1 overflow-y-auto">
 			{#if component}
 				{@const App = component}
-				<App />
+				<App onDone={onClose} />
 			{/if}
 		</div>
 	</div>

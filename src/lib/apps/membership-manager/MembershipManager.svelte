@@ -6,7 +6,7 @@
 	import Icon from '@iconify/svelte';
 	import { fade, slide } from 'svelte/transition';
 	import { obscureEmail } from '$lib/utils/email.utils';
-	import { os } from '$lib/os.svelte';
+	import { goto } from '$app/navigation';
 
 	interface Application {
 		id: string;
@@ -128,7 +128,7 @@
 	}
 
 	function openProposal(proposalId: string) {
-		os.openApp('voting', { proposalId });
+		goto(`/votes?proposal=${encodeURIComponent(proposalId)}`);
 	}
 
 	async function loadApplications() {

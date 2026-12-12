@@ -22,17 +22,18 @@
 	import OnboardingProfileFields from './OnboardingProfileFields.svelte';
 	import PuckstackIllustration from './onboarding-illustrations/PuckstackIllustration.svelte';
 	import DiscordIllustration from './onboarding-illustrations/DiscordIllustration.svelte';
-	import { APPS } from '$lib/data';
+	import PuckstackSignup from '$lib/apps/puckstack-signup/PuckstackSignup.svelte';
 	import { auth } from '$lib/auth.svelte';
 	import type { Component } from 'svelte';
 
-	// Looks up an internal app component by id from the single APPS
-	// registry in $lib/data. Avoids the previous dual-registry split
-	// (a local APP_COMPONENTS map + the dock's APPS list) that silently
-	// no-op'd when one was updated and the other forgotten.
+	// The few apps a wizard step can open inline. The desktop's app registry
+	// is gone, so the wizard keeps its own short list.
+	const STEP_APPS: Record<string, { component: Component; title: string }> = {
+		'puckstack-signup': { component: PuckstackSignup, title: 'Join Puckstack' }
+	};
+
 	function getAppDef(appId: string): { component: Component; title: string } | null {
-		const app = APPS.find((a) => a.id === appId && a.isInternalApp && a.component);
-		return app && app.component ? { component: app.component, title: app.name } : null;
+		return STEP_APPS[appId] ?? null;
 	}
 
 	let {

@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { auth } from '$lib/auth.svelte';
-	import { os } from '$lib/os.svelte';
+	import { page } from '$app/state';
 	import { DISCORD_URL } from '$lib/contributions/contributionData';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import ProposalList from './ProposalList.svelte';
 	import ProposalDetail from './ProposalDetail.svelte';
 	import ProposalForm from './ProposalForm.svelte';
@@ -120,11 +120,11 @@
 		loadTags();
 	});
 
-	// React to deep-link payloads addressed to the voting app. Triggered
-	// both on first mount and whenever another app calls os.openApp('voting', ...).
+	// `/votes?proposal=ID` opens that proposal: links from Home, the
+	// Organization overview, Applications and the Blog all land here.
 	$effect(() => {
-		const target = os.consumeDeepLink<{ proposalId: string }>('voting');
-		if (target?.proposalId) selectProposal(target.proposalId);
+		const id = page.url.searchParams.get('proposal');
+		if (id) untrack(() => selectProposal(id));
 	});
 
 	// Drives the initial list load and re-fetches whenever filters change
