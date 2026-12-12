@@ -8,6 +8,6 @@
 <PageHeader
 	kicker="EcoHubs Organization"
 	title="Grant rewards"
-	intro="Give XP and ECO to a member for work they finished."
+	intro="Give XP and ECO to members for work they finished."
 />
 <RewardsGrant />

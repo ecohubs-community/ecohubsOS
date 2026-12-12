@@ -5,6 +5,7 @@
 	import OnboardingDetails from './OnboardingDetails.svelte';
 	import { resolveRole, type Role } from '$lib/policy';
 	import { completionRequiredSubstepIds } from '$lib/onboarding/stepManager';
+	import { DEFAULT_DIR, sortMembers, type SortDir, type SortKey } from './sort';
 
 	type OnboardingStatus = 'Complete' | 'In Progress' | 'Not Started' | 'Pending Login';
 	type OnboardingFilter = 'All' | 'Not Started' | 'In Progress' | 'Complete';
@@ -78,9 +79,36 @@
 	let loadError = $state<string | null>(null);
 	let actionError = $state<string | null>(null);
 
+	const REQUIRED_STEP_COUNT = completionRequiredSubstepIds().length;
+
 	let statusFilter = $state<StatusFilter>('all');
 	let onboardingFilter = $state<OnboardingFilter>('All');
 	let query = $state('');
+	let sortKey = $state<SortKey>('name');
+	let sortDir = $state<SortDir>('asc');
+
+	const SORT_LABEL: Record<SortKey, string> = {
+		name: 'Name',
+		role: 'Role',
+		onboarding: 'Onboarding',
+		lastLogin: 'Last login',
+		xp: 'XP'
+	};
+
+	/** Click a column: sort by it, or turn it around if it is already the sort. */
+	function sortBy(key: SortKey) {
+		if (sortKey === key) {
+			sortDir = sortDir === 'asc' ? 'desc' : 'asc';
+		} else {
+			sortKey = key;
+			sortDir = DEFAULT_DIR[key];
+		}
+	}
+
+	function ariaSort(key: SortKey): 'ascending' | 'descending' | 'none' {
+		if (sortKey !== key) return 'none';
+		return sortDir === 'asc' ? 'ascending' : 'descending';
+	}
 
 	function statusOf(m: Member): Status {
 		if (m.pendingLogin) return 'pending';
@@ -103,12 +131,13 @@
 
 	const filteredMembers = $derived.by(() => {
 		const q = query.trim().toLowerCase();
-		return members.filter(
+		const matching = members.filter(
 			(m) =>
 				(statusFilter === 'all' || statusOf(m) === statusFilter) &&
 				(onboardingFilter === 'All' || m.onboardingStatus === onboardingFilter) &&
 				(!q || m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q))
 		);
+		return sortMembers(matching, sortKey, sortDir, REQUIRED_STEP_COUNT);
 	});
 
 	const filtersActive = $derived(
@@ -139,8 +168,6 @@
 		}
 	});
 
-	const REQUIRED_STEP_COUNT = completionRequiredSubstepIds().length;
-
 	function onboardingLabel(m: Member): string {
 		switch (m.onboardingStatus) {
 			case 'Complete':
@@ -163,6 +190,12 @@
 			hour: '2-digit',
 			minute: '2-digit'
 		});
+	}
+
+	/** "Invited today", "Invited 3 days ago", "Invited May 23, 2026": month names keep their capital. */
+	function invitedLabel(dateString: string | null | undefined): string {
+		const rel = relativeDate(dateString);
+		return /^[A-Z][a-z]+ \d/.test(rel) ? `Invited ${rel}` : `Invited ${rel.toLowerCase()}`;
 	}
 
 	/** "Today", "3 days ago", "5 weeks ago", then a plain date. */
@@ -406,6 +439,60 @@
 				{/if}
 			</div>
 		{:else}
+			{#snippet sortHeader(key: SortKey, label: string, pad: string)}
+				{@const on = sortKey === key}
+				<th class="{pad} py-2 font-medium whitespace-nowrap" aria-sort={ariaSort(key)}>
+					<button
+						type="button"
+						onclick={() => sortBy(key)}
+						class="-mx-1.5 inline-flex min-h-8 items-center gap-1 rounded-md px-1.5 uppercase hover:text-ecohubs-dark {on
+							? 'text-ecohubs-dark'
+							: ''}"
+					>
+						{label}
+						<Icon
+							icon={on
+								? sortDir === 'asc'
+									? 'tabler:arrow-up'
+									: 'tabler:arrow-down'
+								: 'tabler:arrows-sort'}
+							class="h-3.5 w-3.5 {on ? '' : 'text-stone-400'}"
+						/>
+					</button>
+				</th>
+			{/snippet}
+
+			<!-- Phones: choose the order from a menu, since there are no columns -->
+			<div class="mb-3 flex items-center gap-2 md:hidden">
+				<label for="member-sort" class="text-[13px] font-medium text-stone-700">Sort by</label>
+				<select
+					id="member-sort"
+					class="field w-auto rounded-full py-2"
+					value={sortKey}
+					onchange={(e) => {
+						sortKey = e.currentTarget.value as SortKey;
+						sortDir = DEFAULT_DIR[sortKey];
+					}}
+				>
+					{#each Object.entries(SORT_LABEL) as [key, label] (key)}
+						<option value={key}>{label}</option>
+					{/each}
+				</select>
+				<button
+					type="button"
+					class="flex h-10 w-10 items-center justify-center rounded-full border border-stone-300 bg-white text-stone-700 hover:border-ecohubs-dark"
+					onclick={() => (sortDir = sortDir === 'asc' ? 'desc' : 'asc')}
+					aria-label={sortDir === 'asc'
+						? 'Ascending, tap to reverse'
+						: 'Descending, tap to reverse'}
+				>
+					<Icon
+						icon={sortDir === 'asc' ? 'tabler:arrow-up' : 'tabler:arrow-down'}
+						class="h-4 w-4"
+					/>
+				</button>
+			</div>
+
 			<!-- Wide screens: a table -->
 			<div class="card hidden overflow-x-auto md:block">
 				<table class="w-full min-w-[860px] border-collapse text-left text-sm">
@@ -413,12 +500,12 @@
 						<tr
 							class="border-b border-stone-200 bg-stone-50 font-mono text-[12px] tracking-wider text-stone-600 uppercase"
 						>
-							<th class="px-5 py-3 font-medium">Member</th>
-							<th class="px-3 py-3 font-medium">Role</th>
+							{@render sortHeader('name', 'Member', 'px-5')}
+							{@render sortHeader('role', 'Role', 'px-3')}
 							<th class="px-3 py-3 font-medium">Tool access</th>
-							<th class="px-3 py-3 font-medium">Onboarding</th>
-							<th class="px-3 py-3 font-medium whitespace-nowrap">Last login</th>
-							<th class="px-5 py-3 font-medium whitespace-nowrap">XP / ECO</th>
+							{@render sortHeader('onboarding', 'Onboarding', 'px-3')}
+							{@render sortHeader('lastLogin', 'Last login', 'px-3')}
+							{@render sortHeader('xp', 'XP / ECO', 'px-5')}
 						</tr>
 					</thead>
 					<tbody class="divide-y divide-stone-100">
@@ -474,7 +561,7 @@
 								<td class="px-3 py-3 whitespace-nowrap text-stone-700">
 									{#if member.pendingLogin}
 										<span title={formatDate(member.inviteSentAt)}
-											>Invited {relativeDate(member.inviteSentAt).toLowerCase()}</span
+											>{invitedLabel(member.inviteSentAt)}</span
 										>
 									{:else}
 										<span title={formatDate(member.lastLogin)}
