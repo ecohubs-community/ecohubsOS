@@ -1,8 +1,7 @@
 <script lang="ts">
-	import HelpSection from '$lib/components/HelpSection.svelte';
 	import Icon from '@iconify/svelte';
 	import { fade, slide } from 'svelte/transition';
-	import { os } from '$lib/os.svelte';
+	import { goto } from '$app/navigation';
 
 	interface DraftWithProposal {
 		id: string;
@@ -43,7 +42,7 @@
 	}
 
 	function openProposal(proposalId: string) {
-		os.openApp('voting', { proposalId });
+		goto(`/votes?proposal=${encodeURIComponent(proposalId)}`);
 	}
 
 	function formatDate(dateString: string): string {
@@ -82,21 +81,21 @@
 
 	function getStatusColor(status: 'none' | 'active' | 'closed', isApproved: boolean): string {
 		if (status === 'none') {
-			return 'bg-white/10 text-white/60';
+			return 'bg-stone-200 text-stone-700';
 		}
 		if (status === 'active') {
-			return 'bg-blue-500/20 text-blue-300';
+			return 'bg-ecohubs-ivory text-ecohubs-dark';
 		}
 		// closed
-		return isApproved ? 'bg-green-500/20 text-green-300' : 'bg-red-500/20 text-red-300';
+		return isApproved ? 'bg-emerald-100 text-ecohubs-dark' : 'bg-rose-100 text-rose-800';
 	}
 
 	function getStatusLabel(status: 'none' | 'active' | 'closed', isApproved: boolean): string {
 		if (status === 'none') {
-			return 'No Proposal';
+			return 'No vote yet';
 		}
 		if (status === 'active') {
-			return 'Voting Active';
+			return 'Vote open';
 		}
 		return isApproved ? 'Approved' : 'Rejected';
 	}
@@ -118,11 +117,14 @@
 					? { ...d, proposalId: data.proposal.id, proposalStatus: 'active' as const }
 					: d
 			);
-			statusMessage = { type: 'success', text: 'Proposal created successfully!' };
+			statusMessage = {
+				type: 'success',
+				text: 'Vote opened. Members can find it on the Votes page.'
+			};
 		} catch (err) {
 			statusMessage = {
 				type: 'error',
-				text: `Failed to create proposal: ${err instanceof Error ? err.message : 'Unknown error'}`
+				text: `Could not open the vote: ${err instanceof Error ? err.message : 'Unknown error'}`
 			};
 		} finally {
 			creating = null;
@@ -131,7 +133,7 @@
 
 	async function publishDraft(draft: DraftWithProposal) {
 		if (!draft.proposalId) {
-			statusMessage = { type: 'error', text: 'No proposal found for this draft' };
+			statusMessage = { type: 'error', text: 'This draft has no vote yet' };
 			return;
 		}
 
@@ -151,12 +153,12 @@
 			// Remove from drafts list (it's now published)
 			drafts = drafts.filter((d) => d.id !== draft.id);
 
-			statusMessage = { type: 'success', text: 'Draft published successfully!' };
+			statusMessage = { type: 'success', text: `Published "${draft.title}" to the blog.` };
 			publishing = null;
 		} catch (err) {
 			statusMessage = {
 				type: 'error',
-				text: `Failed to publish: ${err instanceof Error ? err.message : 'Unknown error'}`
+				text: `Could not publish: ${err instanceof Error ? err.message : 'Unknown error'}`
 			};
 			publishing = null;
 		}
@@ -167,134 +169,124 @@
 	});
 </script>
 
-<div class="flex h-full flex-col gap-4 p-4 md:p-6">
-	<!-- Header with Ghost Link -->
-	<div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
-		<HelpSection appId="blog-manager" title="About Blog Manager">
-			<p class="mb-2">The Blog Manager allows you to:</p>
-			<ul class="mb-2 list-inside list-disc space-y-1">
-				<li>View all pending blog drafts from Ghost CMS</li>
-				<li>Create proposals for community voting on publication</li>
-				<li>Track voting status and results</li>
-				<li>Publish approved drafts to the blog</li>
-			</ul>
-			<p class="text-solar-300/60">
-				Only authenticated users can manage drafts.
-			</p>
-		</HelpSection>
+<div class="flex max-w-4xl flex-col gap-4">
+	<div class="flex flex-col gap-3 sm:flex-row sm:items-start">
+		<details class="group card min-w-0 flex-1 px-5 py-1 text-sm text-stone-600">
+			<summary
+				class="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 py-2 font-medium text-stone-800 [&::-webkit-details-marker]:hidden"
+			>
+				<span class="flex items-center gap-2">
+					<Icon icon="tabler:help-circle" class="h-4 w-4 text-ecohubs-primary" />
+					How publishing works
+				</span>
+				<Icon
+					icon="tabler:chevron-down"
+					class="h-4 w-4 text-stone-400 transition-transform group-open:rotate-180"
+				/>
+			</summary>
+			<div class="space-y-2 border-t border-stone-100 pt-3 pb-4 leading-relaxed">
+				<p>
+					Posts are written in Ghost. Every draft there shows up below. Open a vote on a draft and
+					members decide on the Votes page whether it goes out.
+				</p>
+				<p>When the vote closes in favor, the Publish button puts the post on the blog.</p>
+			</div>
+		</details>
 		<a
 			href="https://blog.ecohubs.community/ghost/"
 			target="_blank"
 			rel="noopener noreferrer"
-			class="flex shrink-0 items-center justify-center gap-2 rounded-lg bg-purple-500/20 px-4 py-2 text-sm font-medium text-purple-300 transition-colors hover:bg-purple-500/30"
+			class="btn-primary shrink-0"
 		>
 			<Icon icon="tabler:pencil-plus" class="h-4 w-4" />
-			Write New Draft
+			Write a draft in Ghost
 		</a>
 	</div>
 
-	<!-- Status Message -->
 	{#if statusMessage}
 		<div
-			class="flex items-center gap-2 rounded-lg p-3 {statusMessage.type === 'success'
-				? 'bg-green-500/20 text-green-300'
-				: 'bg-red-500/20 text-red-300'}"
-			transition:fade
+			class="flex items-center gap-2 rounded-xl border py-1 pr-1 pl-3.5 text-sm {statusMessage.type ===
+			'success'
+				? 'border-emerald-200 bg-emerald-50 text-ecohubs-dark'
+				: 'border-rose-200 bg-rose-50 text-rose-800'}"
+			role="status"
+			transition:fade={{ duration: 150 }}
 		>
 			<Icon
 				icon={statusMessage.type === 'success' ? 'tabler:check' : 'tabler:alert-circle'}
-				class="h-5 w-5"
+				class="h-5 w-5 shrink-0"
 			/>
-			{statusMessage.text}
+			<span class="min-w-0 flex-1 break-words">{statusMessage.text}</span>
 			<button
 				type="button"
-				class="ml-auto hover:opacity-70"
+				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-stone-900/5"
 				onclick={() => (statusMessage = null)}
+				aria-label="Dismiss"
 			>
 				<Icon icon="tabler:x" class="h-4 w-4" />
 			</button>
 		</div>
 	{/if}
 
-	<!-- Drafts List -->
-	<div class="flex-1 space-y-3 overflow-auto">
+	<div class="space-y-3">
 		{#if isLoading}
 			<div class="flex items-center justify-center py-12">
-				<Icon icon="tabler:loader-2" class="text-solar-300 h-8 w-8 animate-spin" />
+				<Icon icon="tabler:loader-2" class="h-8 w-8 animate-spin text-stone-400" />
 			</div>
 		{:else if error}
-			<div class="rounded-lg bg-red-500/20 p-4 text-center text-red-300">
+			<div class="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center text-rose-800">
 				<Icon icon="tabler:alert-circle" class="mx-auto mb-2 h-8 w-8" />
 				<p>{error}</p>
-				<button
-					type="button"
-					class="mt-2 rounded-lg bg-white/10 px-4 py-2 text-sm hover:bg-white/20"
-					onclick={loadDrafts}
-				>
-					Try Again
-				</button>
+				<button type="button" class="btn-secondary mt-4" onclick={loadDrafts}>Try again</button>
 			</div>
 		{:else if drafts.length === 0}
-			<div class="text-solar-300/60 rounded-lg bg-white/5 p-8 text-center">
-				<Icon icon="tabler:file-text" class="mx-auto mb-2 h-12 w-12" />
-				<p>No drafts found</p>
-				<p class="mt-1 text-sm">Create drafts in Ghost CMS to see them here.</p>
+			<div class="card p-10 text-center text-stone-500">
+				<Icon icon="tabler:file-text" class="mx-auto mb-2 h-10 w-10 text-stone-400" />
+				<p class="text-stone-700">No drafts right now.</p>
+				<p class="mt-1 text-sm">Drafts you save in Ghost show up here.</p>
 			</div>
 		{:else}
 			{#each drafts as draft (draft.id)}
-				<div
-					class="rounded-xl border border-white/10 bg-white/5 p-4 transition-colors hover:bg-white/[0.07]"
+				<article
+					class="card p-4 transition-colors hover:border-ecohubs-primary/50 md:p-5"
 					transition:slide
 				>
-					<!-- Header -->
-					<div class="mb-3 flex items-start justify-between">
-						<div class="flex-1">
-							<div class="mb-1 flex items-center gap-3">
-								<h3 class="font-medium text-white">{draft.title}</h3>
-								<span
-									class="rounded-full px-2.5 py-0.5 text-xs font-medium {getStatusColor(
-										draft.proposalStatus,
-										draft.isApproved
-									)}"
-								>
-									{getStatusLabel(draft.proposalStatus, draft.isApproved)}
-								</span>
-							</div>
-							<p class="text-solar-300/60 text-xs">
-								By {draft.author} • Updated {formatDate(draft.updated_at)}
-							</p>
-							{#if draft.proposalStatus === 'active' && draft.proposalEnd}
-								<p class="mt-1 flex items-center gap-1 text-xs text-blue-400">
-									<Icon icon="tabler:clock" class="h-3 w-3" />
-									{formatVotingEnd(draft.proposalEnd)}
-								</p>
-							{/if}
+					<div class="mb-3">
+						<div class="mb-1 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+							<h3 class="font-serif text-lg font-medium text-ecohubs-text">{draft.title}</h3>
+							<span class="tag {getStatusColor(draft.proposalStatus, draft.isApproved)}">
+								{getStatusLabel(draft.proposalStatus, draft.isApproved)}
+							</span>
 						</div>
+						<p class="text-[13px] text-stone-500">
+							By {draft.author} · Updated {formatDate(draft.updated_at)}
+						</p>
+						{#if draft.proposalStatus === 'active' && draft.proposalEnd}
+							<p class="mt-1 flex items-center gap-1 font-mono text-[11px] text-stone-500">
+								<Icon icon="tabler:clock" class="h-3.5 w-3.5" />
+								{formatVotingEnd(draft.proposalEnd)}
+							</p>
+						{/if}
 					</div>
 
-					<!-- Excerpt -->
 					{#if draft.excerpt}
-						<p class="text-solar-100/70 mb-3 line-clamp-2 text-sm">{draft.excerpt}</p>
+						<p class="mb-3 line-clamp-2 text-sm leading-relaxed text-stone-600">{draft.excerpt}</p>
 					{/if}
 
-					<!-- Tags -->
 					{#if draft.tags && draft.tags.length > 0}
-						<div class="mb-3 flex flex-wrap gap-1">
-							{#each draft.tags as tag}
-								<span class="rounded-full bg-white/10 px-2 py-0.5 text-xs text-white/60">
-									{tag}
-								</span>
+						<div class="mb-4 flex flex-wrap gap-1.5">
+							{#each draft.tags as tag (tag)}
+								<span class="tag bg-stone-100 text-stone-600">{tag}</span>
 							{/each}
 						</div>
 					{/if}
 
-					<!-- Actions -->
 					<div class="flex flex-wrap gap-2">
 						<a
 							href={getGhostEditUrl(draft.id)}
 							target="_blank"
 							rel="noopener noreferrer"
-							class="flex items-center gap-2 rounded-lg bg-purple-500/20 px-4 py-2 text-sm font-medium text-purple-300 transition-colors hover:bg-purple-500/30"
+							class="btn-secondary"
 						>
 							<Icon icon="tabler:edit" class="h-4 w-4" />
 							Edit in Ghost
@@ -304,24 +296,24 @@
 								type="button"
 								onclick={() => createProposal(draft)}
 								disabled={creating !== null}
-								class="bg-yellow-500 text-solar-900 hover:bg-yellow-00 flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+								class="btn-primary"
 							>
 								{#if creating === draft.id}
 									<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
-									Creating...
+									Opening…
 								{:else}
 									<Icon icon="tabler:file-plus" class="h-4 w-4" />
-									Create Proposal
+									Open a vote
 								{/if}
 							</button>
 						{:else if draft.proposalId}
 							<button
 								type="button"
 								onclick={() => draft.proposalId && openProposal(draft.proposalId)}
-								class="flex items-center gap-2 rounded-lg bg-white/10 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-white/20"
+								class="btn-secondary"
 							>
-								<Icon icon="tabler:external-link" class="h-4 w-4" />
-								View Proposal
+								<Icon icon="tabler:checkbox" class="h-4 w-4" />
+								View the vote
 							</button>
 						{/if}
 
@@ -330,11 +322,11 @@
 								type="button"
 								onclick={() => publishDraft(draft)}
 								disabled={publishing !== null}
-								class="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-500 disabled:cursor-not-allowed disabled:opacity-50"
+								class="btn-primary"
 							>
 								{#if publishing === draft.id}
 									<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
-									Publishing...
+									Publishing…
 								{:else}
 									<Icon icon="tabler:send" class="h-4 w-4" />
 									Publish
@@ -342,7 +334,7 @@
 							</button>
 						{/if}
 					</div>
-				</div>
+				</article>
 			{/each}
 		{/if}
 	</div>

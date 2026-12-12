@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { fly } from 'svelte/transition';
 	import Icon from '@iconify/svelte';
 	import { authClient } from '$lib/auth-client';
+	import StandaloneFrame from '$lib/components/StandaloneFrame.svelte';
 
 	let loading = $state(false);
 	let error = $state('');
@@ -24,69 +24,56 @@
 </script>
 
 <svelte:head>
-	<title>Login - ecohubsOS</title>
-	<meta name="description" content="Login to ecohubsOS - Regenerative Community Operating System" />
+	<title>Sign in — ecohubsOS</title>
+	<meta name="description" content="Sign in to ecohubsOS, the members' space of EcoHubs." />
 </svelte:head>
 
-<div class="fixed inset-0 flex items-center justify-center bg-solar-900">
-	<!-- Background gradients -->
-	<div class="absolute inset-0 overflow-hidden">
-		<div
-			class="bg-solar-500/10 absolute top-[-10%] left-[-10%] h-[50%] w-[50%] animate-pulse rounded-full blur-[120px]"
-		></div>
-		<div
-			class="bg-gold-500/10 absolute right-[-10%] bottom-[-10%] h-[50%] w-[50%] animate-pulse rounded-full blur-[120px] delay-1000"
-		></div>
-	</div>
-
-	<div
-		class="relative z-10 flex w-full max-w-md flex-col items-center gap-6 rounded-3xl border border-white/10 bg-white/5 p-8 text-center shadow-2xl backdrop-blur-2xl"
-		in:fly={{ y: 20, duration: 800, delay: 200 }}
-	>
-		<!-- Logo -->
-		<div
-			class="from-solar-400 shadow-solar-500/20 mb-2 flex h-16 w-16 items-center justify-center rounded-full bg-linear-to-tr to-gold-400 shadow-lg"
-		>
-			<Icon icon="tabler:fingerprint" class="text-solar-900 w-8 h-8" />
-		</div>
-
-		<!-- Title -->
-		<div class="space-y-1">
-			<h1
-				class="bg-linear-to-r from-emerald-400 to-amber-200 bg-clip-text text-3xl font-bold text-transparent"
-			>
-				ecohubsOS
+<StandaloneFrame>
+	<div class="mx-auto flex max-w-md flex-col px-5 pt-12 pb-16 sm:pt-20">
+		<div class="card p-7 sm:p-8">
+			<p class="kicker">Members only</p>
+			<h1 class="mt-3 font-serif text-[2rem] leading-tight font-medium tracking-tight">
+				Sign in to ecohubsOS
 			</h1>
-			<p class="text-solar-100/60 text-sm">Operating System for Regenerative Action</p>
-		</div>
+			<p class="mt-3 text-[15px] leading-relaxed text-stone-600">
+				Use your EcoHubs account. Signing in happens on Authentik, our login service, and brings you
+				back here.
+			</p>
 
-		<!-- Error message -->
-		{#if error}
-			<div
-				class="flex w-full items-start gap-2 rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-left text-sm text-red-200"
-			>
-				<Icon icon="tabler:alert-circle" class="mt-0.5 h-4 w-4 shrink-0" />
-				<span>{error}</span>
-			</div>
-		{/if}
+			{#if error}
+				<div
+					role="alert"
+					class="mt-5 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+				>
+					<Icon icon="tabler:alert-circle" class="mt-0.5 h-4 w-4 shrink-0" />
+					<span>{error}</span>
+				</div>
+			{/if}
 
-		<!-- SSO Login button -->
-		<div class="w-full space-y-3 pt-2">
 			<button
+				type="button"
 				onclick={loginWithAuthentik}
 				disabled={loading}
-				class="group flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/10 font-medium text-white transition-all hover:bg-white/20 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"
+				class="btn-primary mt-6 w-full py-3 text-[15px]"
 			>
 				{#if loading}
 					<Icon icon="tabler:loader-2" class="h-5 w-5 animate-spin" />
-					Redirecting...
+					Taking you to Authentik…
 				{:else}
 					<Icon icon="tabler:login" class="h-5 w-5" />
 					Sign in with Authentik
 				{/if}
 			</button>
-
-			<p class="text-solar-100/40 text-xs">Members-only access</p>
 		</div>
+
+		<p class="mt-6 text-center text-sm text-stone-600">
+			Not a member yet?
+			<a
+				href="https://ecohubs.community/join"
+				target="_blank"
+				rel="noopener noreferrer"
+				class="link">Apply on ecohubs.community</a
+			>
+		</p>
 	</div>
-</div>
+</StandaloneFrame>

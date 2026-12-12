@@ -65,7 +65,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		);
 	}
 
-	// Parse JSON fields for client (same shape as desktop +page.server.ts)
+	// Parse JSON fields for client (same shape as the (app) layout load)
 	const safeJsonParse = <T>(json: string | null | undefined, fallback: T, field?: string): T => {
 		if (!json) return fallback;
 		try {

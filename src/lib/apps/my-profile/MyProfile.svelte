@@ -19,7 +19,6 @@
 	let avatarUrl = $state<string | null>(null);
 	let avatarPreview = $state<string | null>(null);
 	let avatarBlob = $state<Blob | null>(null);
-	let showOnWebsite = $state(true);
 	let meetingSchedulingUrl = $state('');
 
 	// Read-only derived from auth store
@@ -44,9 +43,8 @@
 			location = data.location ?? '';
 			contribution = data.contribution ?? '';
 			avatarUrl = data.avatar;
-			showOnWebsite = data.showOnWebsite ?? true;
 			meetingSchedulingUrl = data.meetingSchedulingUrl ?? '';
-		} catch (err) {
+		} catch {
 			error = 'Failed to load profile data';
 		} finally {
 			isLoading = false;
@@ -59,7 +57,7 @@
 		if (!file) return;
 
 		if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-			error = 'Please select a JPEG, PNG, or WebP image';
+			error = 'Choose a JPEG, PNG or WebP image.';
 			return;
 		}
 
@@ -74,10 +72,7 @@
 		}
 	}
 
-	function scaleImage(
-		file: File,
-		maxSize: number
-	): Promise<{ dataUrl: string; blob: Blob }> {
+	function scaleImage(file: File, maxSize: number): Promise<{ dataUrl: string; blob: Blob }> {
 		return new Promise((resolve, reject) => {
 			const img = new Image();
 			const objectUrl = URL.createObjectURL(file);
@@ -166,7 +161,6 @@
 					languages,
 					location,
 					contribution,
-					showOnWebsite,
 					// Only persisted server-side for stewards/admins.
 					...(isStewardOrAdmin ? { meetingSchedulingUrl } : {})
 				})
@@ -186,12 +180,11 @@
 					languages: languages || null,
 					location: location || null,
 					contribution: contribution || null,
-					showOnWebsite,
 					...(isStewardOrAdmin ? { meetingSchedulingUrl: meetingSchedulingUrl || null } : {})
 				});
 			}
 
-			success = 'Profile saved successfully';
+			success = 'Profile saved.';
 			clearTimeout(successTimeout);
 			successTimeout = setTimeout(() => (success = null), 3000);
 		} catch (err) {
@@ -209,289 +202,232 @@
 	}
 </script>
 
-<div class="h-full overflow-y-auto p-4 sm:p-6">
-	{#if isLoading}
-		<div class="flex h-64 items-center justify-center">
-			<Icon icon="tabler:loader-2" class="h-8 w-8 animate-spin text-white/50" />
-		</div>
-	{:else}
-		<div class="mx-auto max-w-2xl space-y-6">
-			<!-- Status Messages -->
-			{#if error}
-				<div
-					class="flex items-center gap-2 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300"
-				>
-					<Icon icon="tabler:alert-circle" class="h-4 w-4 shrink-0" />
-					{error}
-				</div>
-			{/if}
+{#snippet fieldLabel(forId: string, text: string, icon?: string)}
+	<label for={forId} class="flex items-center gap-1.5 text-sm font-medium text-stone-800">
+		{#if icon}
+			<Icon {icon} class="h-4 w-4 text-stone-500" />
+		{/if}
+		{text}
+	</label>
+{/snippet}
 
-			{#if success}
-				<div
-					class="flex items-center gap-2 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-300"
-				>
-					<Icon icon="tabler:check" class="h-4 w-4 shrink-0" />
-					{success}
-				</div>
-			{/if}
-
-			<!-- Header: Avatar + Identity -->
-			<div class="rounded-2xl border border-white/10 bg-white/5 p-5">
-				<div class="flex flex-col items-center gap-5 sm:flex-row sm:items-start">
-					<!-- Avatar -->
-					<button
-						type="button"
-						onclick={() => fileInput.click()}
-						class="group relative h-24 w-24 shrink-0 overflow-hidden rounded-full bg-linear-to-br from-teal-400 to-emerald-600 ring-2 ring-white/20 transition-all hover:ring-white/40"
-					>
-						{#if avatarPreview}
-							<img
-								src={avatarPreview}
-								alt="Avatar preview"
-								class="h-full w-full object-cover"
-							/>
-						{:else if avatarUrl}
-							<img
-								src={avatarUrl}
-								alt="Avatar"
-								class="h-full w-full object-cover"
-							/>
-						{:else if auth.userImage}
-							<img
-								src={auth.userImage}
-								alt="Avatar"
-								class="h-full w-full object-cover"
-							/>
-						{:else}
-							<span class="flex h-full w-full items-center justify-center text-2xl font-bold text-white">
-								{userName?.[0]?.toUpperCase() ?? '?'}
-							</span>
-						{/if}
-						<div
-							class="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100"
-						>
-							<Icon icon="tabler:camera" class="h-6 w-6 text-white" />
-						</div>
-					</button>
-					<input
-						bind:this={fileInput}
-						type="file"
-						accept="image/jpeg,image/png,image/webp"
-						class="hidden"
-						onchange={handleAvatarSelect}
-					/>
-
-					<!-- Identity Info -->
-					<div class="flex-1 space-y-3 text-center sm:text-left">
-						<div>
-							<h2 class="text-xl font-bold text-white">{userName}</h2>
-							<p class="text-sm text-white/50">{userEmail}</p>
-						</div>
-						<div class="flex flex-wrap justify-center gap-2 sm:justify-start">
-							{#if isAdmin}
-								<span
-									class="rounded-full bg-blue-500/20 px-3 py-1 text-xs font-medium text-blue-300"
-								>
-									Admin
-								</span>
-							{:else}
-								<span
-									class="rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-medium text-emerald-300"
-								>
-									Member
-								</span>
-							{/if}
-						</div>
-					</div>
-				</div>
+{#if isLoading}
+	<div class="flex h-64 items-center justify-center">
+		<Icon icon="tabler:loader-2" class="h-8 w-8 animate-spin text-stone-400" />
+	</div>
+{:else}
+	<div class="max-w-2xl space-y-5">
+		{#if error}
+			<div
+				class="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+				role="alert"
+			>
+				<Icon icon="tabler:alert-circle" class="h-4 w-4 shrink-0" />
+				{error}
 			</div>
+		{/if}
 
-			<!-- Display Name -->
-			<div class="rounded-2xl border border-white/10 bg-white/5 p-5">
-				<label for="displayName" class="mb-2 block text-sm font-medium text-white/70">
-					Display Name
-				</label>
-				<input
-					id="displayName"
-					type="text"
-					bind:value={displayName}
-					placeholder="Choose a display name..."
-					maxlength={100}
-					class="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white placeholder-white/30 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400"
-				/>
-				<p class="mt-1.5 text-xs text-white/30">
-					This overrides your SSO name for display purposes
-				</p>
+		{#if success}
+			<div
+				class="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-ecohubs-dark"
+				role="status"
+			>
+				<Icon icon="tabler:check" class="h-4 w-4 shrink-0" />
+				{success}
 			</div>
+		{/if}
 
-			<!-- Wallet -->
-			<div class="rounded-2xl border border-white/10 bg-white/5 p-5">
-				<span class="mb-2 block text-sm font-medium text-white/70">Wallet</span>
-				{#if walletAddress}
-					<div class="flex items-center gap-2">
-						<div
-							class="flex-1 rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white/70"
-						>
-							{shortWallet}
-						</div>
-						<button
-							type="button"
-							onclick={copyWallet}
-							class="rounded-xl border border-white/10 bg-white/5 p-3 text-white/50 transition-colors hover:bg-white/10 hover:text-white"
-							title="Copy full address"
-						>
-							<Icon icon="tabler:copy" class="h-5 w-5" />
-						</button>
-					</div>
-				{:else}
-					<div
-						class="rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white/30"
-					>
-						No wallet connected
-					</div>
-				{/if}
-			</div>
-
-			<!-- Bio -->
-			<div class="rounded-2xl border border-white/10 bg-white/5 p-5">
-				<div class="mb-2 flex items-center justify-between">
-					<label for="bio" class="text-sm font-medium text-white/70">Bio</label>
-					<span class="text-xs text-white/30">{bio.length}/2000</span>
-				</div>
-				<textarea
-					id="bio"
-					bind:value={bio}
-					placeholder="Tell us about yourself..."
-					maxlength={2000}
-					rows={4}
-					class="w-full resize-y rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white placeholder-white/30 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400"
-				></textarea>
-			</div>
-
-			<!-- Languages & Location -->
-			<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-				<div class="rounded-2xl border border-white/10 bg-white/5 p-5">
-					<label for="languages" class="mb-2 block text-sm font-medium text-white/70">
-						<Icon icon="tabler:language" class="mr-1 inline h-4 w-4" />
-						Languages
-					</label>
-					<input
-						id="languages"
-						type="text"
-						bind:value={languages}
-						placeholder="e.g., English, German, Spanish"
-						maxlength={200}
-						class="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white placeholder-white/30 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400"
-					/>
-				</div>
-
-				<div class="rounded-2xl border border-white/10 bg-white/5 p-5">
-					<label for="location" class="mb-2 block text-sm font-medium text-white/70">
-						<Icon icon="tabler:map-pin" class="mr-1 inline h-4 w-4" />
-						Location
-					</label>
-					<input
-						id="location"
-						type="text"
-						bind:value={location}
-						placeholder="e.g., Berlin, Germany"
-						maxlength={200}
-						class="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white placeholder-white/30 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400"
-					/>
-				</div>
-			</div>
-
-			<!-- Contribution -->
-			<div class="rounded-2xl border border-white/10 bg-white/5 p-5">
-				<div class="mb-2 flex items-center justify-between">
-					<label for="contribution" class="text-sm font-medium text-white/70">
-						Contribution
-					</label>
-					<span class="text-xs text-white/30">{contribution.length}/2000</span>
-				</div>
-				<textarea
-					id="contribution"
-					bind:value={contribution}
-					placeholder="How would you like to contribute..."
-					maxlength={2000}
-					rows={3}
-					class="w-full resize-y rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white placeholder-white/30 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400"
-				></textarea>
-			</div>
-
-			<!-- Website Visibility -->
-		<div class="rounded-2xl border border-white/10 bg-white/5 p-5">
-			<label class="flex cursor-pointer items-start gap-3">
-				<input
-					type="checkbox"
-					bind:checked={showOnWebsite}
-					class="mt-1 h-4 w-4 shrink-0 rounded border-white/20 bg-white/10 text-teal-500 accent-teal-500"
-				/>
-				<div>
-					<span class="text-sm font-medium text-white">
-						Display my profile on the EcoHubs website as a project contributor
-					</span>
-					<p class="mt-1 text-xs text-white/40">
-						We will show your avatar, display name, bio, languages, location & contribution on the website. If unchecked, only your display name, XP & ECO token balance will be shown.
-					</p>
-				</div>
-			</label>
-		</div>
-
-			<!-- Buddy-call scheduling URL (stewards & admins only) -->
-			{#if isStewardOrAdmin}
-				<div class="rounded-2xl border border-white/10 bg-white/5 p-5">
-					<label
-						for="meetingSchedulingUrl"
-						class="mb-2 block text-sm font-medium text-white/70"
-					>
-						<Icon icon="tabler:calendar-clock" class="mr-1 inline h-4 w-4" />
-						Buddy-call scheduling URL
-					</label>
-					<input
-						id="meetingSchedulingUrl"
-						type="url"
-						bind:value={meetingSchedulingUrl}
-						placeholder="https://cal.com/you/buddy-call"
-						maxlength={500}
-						class="w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-white placeholder-white/30 focus:border-teal-400 focus:outline-none focus:ring-1 focus:ring-teal-400"
-					/>
-					<p class="mt-1.5 text-xs text-white/30">
-						Your personal Cal.com / Calendly link. Used to pre-fill the buddy-call
-						invitation email in the Member Onboarding app. Leave empty to fall back to the
-						community calendar.
-					</p>
-				</div>
-			{/if}
-
-		<!-- Actions -->
-			<div class="flex flex-col gap-3 pb-4 sm:flex-row">
+		<!-- Avatar and identity -->
+		<section class="card p-5">
+			<div class="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
 				<button
 					type="button"
-					onclick={handleSave}
-					disabled={isSaving}
-					class="flex flex-1 items-center justify-center gap-2 rounded-xl bg-linear-to-r from-teal-500 to-emerald-500 px-6 py-3 font-medium text-white shadow-lg transition-all hover:from-teal-400 hover:to-emerald-400 hover:shadow-xl disabled:opacity-50"
+					onclick={() => fileInput.click()}
+					class="group relative h-24 w-24 shrink-0 overflow-hidden rounded-full bg-ecohubs-ivory ring-1 ring-stone-200 transition-shadow hover:ring-2 hover:ring-ecohubs-primary/60 focus-visible:ring-2 focus-visible:ring-ecohubs-dark focus-visible:outline-none"
+					aria-label="Change your photo"
 				>
-					{#if isSaving}
-						<Icon icon="tabler:loader-2" class="h-5 w-5 animate-spin" />
-						{isUploadingAvatar ? 'Uploading avatar...' : 'Saving...'}
+					{#if avatarPreview}
+						<img src={avatarPreview} alt="" class="h-full w-full object-cover" />
+					{:else if avatarUrl}
+						<img src={avatarUrl} alt="" class="h-full w-full object-cover" />
+					{:else if auth.userImage}
+						<img src={auth.userImage} alt="" class="h-full w-full object-cover" />
 					{:else}
-						<Icon icon="tabler:device-floppy" class="h-5 w-5" />
-						Save Changes
+						<span
+							class="flex h-full w-full items-center justify-center font-serif text-3xl font-medium text-ecohubs-dark"
+						>
+							{userName?.[0]?.toUpperCase() ?? '?'}
+						</span>
 					{/if}
+					<div
+						class="absolute inset-0 flex items-center justify-center bg-ecohubs-deep/50 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+					>
+						<Icon icon="tabler:camera" class="h-6 w-6 text-white" />
+					</div>
 				</button>
+				<input
+					bind:this={fileInput}
+					type="file"
+					accept="image/jpeg,image/png,image/webp"
+					class="hidden"
+					onchange={handleAvatarSelect}
+				/>
 
-				<a
-					href="https://sso.mediakular.com/if/flow/default-password-change/"
-					target="_blank"
-					rel="noopener noreferrer"
-					class="flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/5 px-6 py-3 font-medium text-white/70 transition-all hover:bg-white/10 hover:text-white"
-				>
-					<Icon icon="tabler:key" class="h-5 w-5" />
-					Change Password
-					<Icon icon="tabler:external-link" class="h-4 w-4" />
-				</a>
+				<div class="min-w-0 flex-1 space-y-2 text-center sm:text-left">
+					<div>
+						<h2 class="font-serif text-xl font-medium text-ecohubs-text">{userName}</h2>
+						<p class="text-sm break-words text-stone-500">{userEmail}</p>
+					</div>
+					<div class="flex flex-wrap justify-center gap-2 sm:justify-start">
+						{#if isAdmin}
+							<span class="tag bg-ecohubs-dark text-white">Admin</span>
+						{:else}
+							<span class="tag bg-emerald-100 text-ecohubs-dark">Member</span>
+						{/if}
+					</div>
+					<p class="text-[13px] text-stone-500">
+						{avatarPreview ? 'New photo chosen. Save to keep it.' : 'Click the photo to change it.'}
+					</p>
+				</div>
 			</div>
+		</section>
+
+		<section class="card space-y-2 p-5">
+			{@render fieldLabel('displayName', 'Display name')}
+			<input
+				id="displayName"
+				type="text"
+				bind:value={displayName}
+				placeholder="How other members see your name"
+				maxlength={100}
+				class="field"
+			/>
+			<p class="text-[13px] text-stone-500">Shown instead of the name you sign in with.</p>
+		</section>
+
+		{#if walletAddress}
+			<section class="card space-y-2 p-5">
+				<span class="block text-sm font-medium text-stone-800">Wallet</span>
+				<div class="flex items-center gap-2">
+					<div
+						class="min-w-0 flex-1 truncate rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 font-mono text-sm text-stone-700"
+					>
+						{shortWallet}
+					</div>
+					<button
+						type="button"
+						onclick={copyWallet}
+						class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-stone-300 text-stone-600 transition-colors hover:border-ecohubs-dark hover:text-ecohubs-dark"
+						title="Copy the full address"
+						aria-label="Copy the full wallet address"
+					>
+						<Icon icon="tabler:copy" class="h-5 w-5" />
+					</button>
+				</div>
+			</section>
+		{/if}
+
+		<section class="card space-y-2 p-5">
+			<div class="flex items-center justify-between">
+				{@render fieldLabel('bio', 'Bio')}
+				<span class="font-mono text-[11px] text-stone-500">{bio.length}/2000</span>
+			</div>
+			<textarea
+				id="bio"
+				bind:value={bio}
+				placeholder="A few lines about you"
+				maxlength={2000}
+				rows={4}
+				class="field resize-y"
+			></textarea>
+		</section>
+
+		<div class="grid grid-cols-1 gap-5 sm:grid-cols-2">
+			<section class="card space-y-2 p-5">
+				{@render fieldLabel('languages', 'Languages', 'tabler:language')}
+				<input
+					id="languages"
+					type="text"
+					bind:value={languages}
+					placeholder="e.g. English, German, Spanish"
+					maxlength={200}
+					class="field"
+				/>
+			</section>
+
+			<section class="card space-y-2 p-5">
+				{@render fieldLabel('location', 'Location', 'tabler:map-pin')}
+				<input
+					id="location"
+					type="text"
+					bind:value={location}
+					placeholder="e.g. Berlin, Germany"
+					maxlength={200}
+					class="field"
+				/>
+			</section>
 		</div>
-	{/if}
-</div>
+
+		<section class="card space-y-2 p-5">
+			<div class="flex items-center justify-between">
+				{@render fieldLabel('contribution', 'Contribution')}
+				<span class="font-mono text-[11px] text-stone-500">{contribution.length}/2000</span>
+			</div>
+			<textarea
+				id="contribution"
+				bind:value={contribution}
+				placeholder="What you would like to help with"
+				maxlength={2000}
+				rows={3}
+				class="field resize-y"
+			></textarea>
+		</section>
+
+		<!-- Buddy-call scheduling URL (stewards & admins only) -->
+		{#if isStewardOrAdmin}
+			<section class="card space-y-2 p-5">
+				{@render fieldLabel(
+					'meetingSchedulingUrl',
+					'Buddy-call scheduling link',
+					'tabler:calendar-clock'
+				)}
+				<input
+					id="meetingSchedulingUrl"
+					type="url"
+					bind:value={meetingSchedulingUrl}
+					placeholder="https://cal.com/you/buddy-call"
+					maxlength={500}
+					class="field"
+				/>
+				<p class="text-[13px] leading-relaxed text-stone-500">
+					Your own Cal.com or Calendly link. It goes into the buddy-call invitation email on the
+					Member onboarding page, in the Organization menu. Leave it empty to use the community
+					calendar instead.
+				</p>
+			</section>
+		{/if}
+
+		<div class="flex flex-col gap-3 pb-4 sm:flex-row">
+			<button type="button" onclick={handleSave} disabled={isSaving} class="btn-primary">
+				{#if isSaving}
+					<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
+					{isUploadingAvatar ? 'Uploading photo…' : 'Saving…'}
+				{:else}
+					<Icon icon="tabler:device-floppy" class="h-4 w-4" />
+					Save changes
+				{/if}
+			</button>
+
+			<a
+				href="https://sso.mediakular.com/if/flow/default-password-change/"
+				target="_blank"
+				rel="noopener noreferrer"
+				class="btn-secondary"
+			>
+				<Icon icon="tabler:key" class="h-4 w-4" />
+				Change password
+				<Icon icon="tabler:external-link" class="h-3.5 w-3.5" />
+			</a>
+		</div>
+	</div>
+{/if}

@@ -76,7 +76,7 @@
 		justCompletedId = null;
 		// Changing a <video>'s src attribute re-runs the media load algorithm on
 		// its own, so the player resets without our help. All that's left is to
-		// bring it back into view on the stacked layout, where the list sits
+		// bring it back into view on narrow screens, where the list sits
 		// underneath the player.
 		videoEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 	}
@@ -123,66 +123,69 @@
 	});
 </script>
 
-<div class="flex h-full flex-col overflow-hidden">
-	<!-- Header: what this is, and how far through it you are -->
-	<div class="flex items-start gap-4 border-b border-white/10 px-4 py-3">
-		<div class="min-w-0 flex-1">
-			<h1 class="text-base font-semibold text-white">Wayfinder</h1>
-			<p class="text-xs text-white/40">
-				Short videos about ecohubsOS and the apps inside it. Watch one through and it ticks off your
-				path.
-			</p>
-		</div>
+{#snippet filterPill(label: string, active: boolean, onclick: () => void)}
+	<button
+		type="button"
+		{onclick}
+		aria-pressed={active}
+		class="inline-flex min-h-10 items-center rounded-full border px-3.5 text-[13px] transition-colors {active
+			? 'border-ecohubs-dark bg-ecohubs-dark text-white'
+			: 'border-stone-300 bg-white text-stone-800 hover:border-ecohubs-dark'}"
+	>
+		{label}
+	</button>
+{/snippet}
 
-		<div class="flex shrink-0 items-center gap-3">
-			<div class="hidden text-right sm:block">
-				<div class="text-sm font-medium text-white">
-					{wayfinder.watchedCount} of {wayfinder.total} watched
-				</div>
-				<div class="text-xs text-white/40">
-					{wayfinder.isComplete ? 'Path complete' : `${wayfinder.unwatchedCount} to go`}
-				</div>
-			</div>
-			<div class="relative h-11 w-11" title={`${wayfinder.percent}% of the learning path`}>
-				<svg viewBox="0 0 44 44" class="h-11 w-11 -rotate-90">
-					<circle
-						cx="22"
-						cy="22"
-						r={RADIUS}
-						fill="none"
-						stroke="currentColor"
-						stroke-width="4"
-						class="text-white/10"
-					/>
-					<circle
-						cx="22"
-						cy="22"
-						r={RADIUS}
-						fill="none"
-						stroke="currentColor"
-						stroke-width="4"
-						stroke-linecap="round"
-						stroke-dasharray={CIRCUMFERENCE}
-						stroke-dashoffset={dashOffset}
-						class="text-emerald-400 transition-[stroke-dashoffset] duration-700 ease-out"
-					/>
-				</svg>
-				<span
-					class="absolute inset-0 flex items-center justify-center text-[10px] font-semibold text-white"
-				>
-					{wayfinder.percent}%
-				</span>
-			</div>
+<div class="flex flex-col gap-5">
+	<!-- How far through the videos the member is -->
+	<div class="card flex items-center gap-4 p-4 sm:p-5">
+		<div class="relative h-11 w-11 shrink-0" title={`${wayfinder.percent}% of the videos watched`}>
+			<svg viewBox="0 0 44 44" class="h-11 w-11 -rotate-90" aria-hidden="true">
+				<circle
+					cx="22"
+					cy="22"
+					r={RADIUS}
+					fill="none"
+					stroke="currentColor"
+					stroke-width="4"
+					class="text-stone-200"
+				/>
+				<circle
+					cx="22"
+					cy="22"
+					r={RADIUS}
+					fill="none"
+					stroke="currentColor"
+					stroke-width="4"
+					stroke-linecap="round"
+					stroke-dasharray={CIRCUMFERENCE}
+					stroke-dashoffset={dashOffset}
+					class="text-ecohubs-primary transition-[stroke-dashoffset] duration-700 ease-out"
+				/>
+			</svg>
+			<span
+				class="absolute inset-0 flex items-center justify-center font-mono text-[10px] font-medium text-ecohubs-text"
+			>
+				{wayfinder.percent}%
+			</span>
+		</div>
+		<div class="min-w-0">
+			<p class="font-medium text-ecohubs-text">
+				{wayfinder.watchedCount} of {wayfinder.total} videos watched
+			</p>
+			<p class="text-sm text-stone-500">
+				{wayfinder.isComplete
+					? 'You have watched them all.'
+					: `${wayfinder.unwatchedCount} to go. A video counts once you are 90% of the way through.`}
+			</p>
 		</div>
 	</div>
 
-	<div class="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-		<!-- Player + detail -->
-		<div class="flex min-w-0 flex-col gap-4 p-4 lg:flex-1 lg:overflow-y-auto">
+	<div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
+		<!-- Player and details -->
+		<div class="flex min-w-0 flex-col gap-4">
 			{#if selected}
-				<div
-					class="relative overflow-hidden rounded-2xl border border-white/10 bg-black shadow-2xl"
-				>
+				<div class="relative overflow-hidden rounded-2xl border border-stone-200 bg-ecohubs-deep">
 					<!-- svelte-ignore a11y_media_has_caption -->
 					<video
 						bind:this={videoEl}
@@ -190,7 +193,7 @@
 						controls
 						preload="metadata"
 						playsinline
-						class="aspect-video w-full bg-black"
+						class="aspect-video w-full scroll-mt-24 bg-ecohubs-deep"
 						ontimeupdate={handleTimeUpdate}
 						onended={handleEnded}
 						onerror={() => (failedId = selected.id)}
@@ -198,14 +201,14 @@
 					{#if failedId === selected.id}
 						<div
 							role="alert"
-							class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/90 p-6 text-center"
+							class="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ecohubs-deep p-6 text-center"
 						>
-							<Icon icon="tabler:video-off" class="h-8 w-8 text-white/40" />
-							<p class="text-sm text-white/70">This video didn't load.</p>
+							<Icon icon="tabler:video-off" class="h-8 w-8 text-ecohubs-light" />
+							<p class="text-sm text-ecohubs-ivory">This video didn't load.</p>
 							<button
 								type="button"
 								onclick={retryLoad}
-								class="rounded-full border border-white/20 px-3 py-1.5 text-xs text-white/80 transition-colors hover:border-white/40 hover:text-white"
+								class="inline-flex min-h-10 items-center rounded-full border border-ecohubs-ivory/40 px-4 text-sm text-ecohubs-ivory transition-colors hover:border-ecohubs-ivory"
 							>
 								Try again
 							</button>
@@ -214,90 +217,73 @@
 				</div>
 
 				<div class="flex flex-col gap-2">
-					<div class="flex flex-wrap items-center gap-2">
-						<h2 class="text-lg font-semibold text-white">{selected.title}</h2>
+					<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+						<h2 class="font-serif text-xl font-medium text-ecohubs-text">{selected.title}</h2>
 						{#if wayfinder.hasWatched(selected.id)}
-							<span
-								class="flex items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-xs font-medium text-emerald-300"
-							>
+							<span class="tag gap-1 bg-emerald-100 text-ecohubs-dark">
 								<Icon icon="tabler:circle-check" class="h-3.5 w-3.5" />
-								{justCompletedId === selected.id ? 'Nice — that one’s done' : 'Watched'}
+								{justCompletedId === selected.id ? 'Just finished' : 'Watched'}
 							</span>
 						{/if}
 					</div>
-					<p class="text-sm text-white/60">{selected.description}</p>
-					<div class="flex flex-wrap items-center gap-1.5 text-xs text-white/40">
+					<p class="text-[15px] leading-relaxed text-stone-600">{selected.description}</p>
+					<div class="flex flex-wrap items-center gap-1.5 text-[13px] text-stone-500">
 						<Icon icon="tabler:clock" class="h-3.5 w-3.5" />
-						<span>{formatDuration(selected.durationSeconds)}</span>
+						<span class="font-mono">{formatDuration(selected.durationSeconds)}</span>
 						{#each selected.tags as tag (tag)}
-							<span
-								class="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-white/50"
-							>
-								{tag}
-							</span>
+							<span class="tag bg-stone-100 text-stone-600">{tag}</span>
 						{/each}
 					</div>
 				</div>
 			{/if}
 		</div>
 
-		<!-- The path -->
-		<div
-			class="flex shrink-0 flex-col border-t border-white/10 lg:w-80 lg:overflow-hidden lg:border-t-0 lg:border-l"
-		>
-			<div class="flex flex-wrap gap-1.5 border-b border-white/10 px-4 py-3">
-				<button
-					type="button"
-					onclick={() => (activeTag = null)}
-					class="rounded-full border px-2.5 py-1 text-xs transition-colors {activeTag === null
-						? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
-						: 'border-white/10 bg-white/5 text-white/50 hover:text-white/80'}"
-				>
-					All
-				</button>
+		<!-- The list of videos -->
+		<aside class="card overflow-hidden" aria-label="Videos">
+			<div class="flex flex-wrap gap-1.5 border-b border-stone-100 p-3">
+				{@render filterPill('All', activeTag === null, () => (activeTag = null))}
 				{#each tags as tag (tag)}
-					<button
-						type="button"
-						onclick={() => (activeTag = activeTag === tag ? null : tag)}
-						class="rounded-full border px-2.5 py-1 text-xs transition-colors {activeTag === tag
-							? 'border-emerald-400/30 bg-emerald-400/10 text-emerald-300'
-							: 'border-white/10 bg-white/5 text-white/50 hover:text-white/80'}"
-					>
-						{tag}
-					</button>
+					{@render filterPill(
+						tag,
+						activeTag === tag,
+						() => (activeTag = activeTag === tag ? null : tag)
+					)}
 				{/each}
 			</div>
 
-			<div class="flex flex-col gap-1 p-2 lg:overflow-y-auto">
+			<div class="flex flex-col gap-1 p-2">
 				{#each visible as video (video.id)}
 					{@const watched = wayfinder.hasWatched(video.id)}
 					<button
 						type="button"
 						onclick={() => select(video)}
-						class="flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors {video.id ===
+						aria-current={video.id === selectedId ? 'true' : undefined}
+						class="flex w-full items-start gap-3 rounded-xl p-3 text-left transition-colors {video.id ===
 						selectedId
-							? 'border-white/20 bg-white/10'
-							: 'border-transparent hover:bg-white/5'}"
+							? 'bg-ecohubs-ivory'
+							: 'hover:bg-stone-50'}"
 					>
 						<span class="mt-0.5 shrink-0">
 							{#if watched}
-								<Icon icon="tabler:circle-check-filled" class="h-5 w-5 text-emerald-400" />
+								<Icon icon="tabler:circle-check-filled" class="h-5 w-5 text-ecohubs-primary" />
 							{:else}
-								<Icon icon="tabler:circle" class="h-5 w-5 text-white/25" />
+								<Icon icon="tabler:circle" class="h-5 w-5 text-stone-300" />
 							{/if}
 						</span>
 						<span class="min-w-0 flex-1">
 							<span
-								class="block truncate text-sm font-medium {watched
-									? 'text-white/70'
-									: 'text-white'}"
+								class="block text-sm font-medium {video.id === selectedId
+									? 'text-ecohubs-dark'
+									: watched
+										? 'text-stone-600'
+										: 'text-ecohubs-text'}"
 							>
 								{video.title}
 							</span>
-							<span class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-white/40">
-								<span>{formatDuration(video.durationSeconds)}</span>
+							<span class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500">
+								<span class="font-mono">{formatDuration(video.durationSeconds)}</span>
 								{#each video.tags as tag (tag)}
-									<span class="rounded-full bg-white/5 px-1.5 py-0.5">{tag}</span>
+									<span class="rounded-full bg-stone-100 px-1.5 py-0.5">{tag}</span>
 								{/each}
 							</span>
 						</span>
@@ -305,9 +291,9 @@
 				{/each}
 
 				{#if visible.length === 0}
-					<p class="p-3 text-sm text-white/40">Nothing tagged “{activeTag}” yet.</p>
+					<p class="p-3 text-sm text-stone-500">Nothing tagged “{activeTag}” yet.</p>
 				{/if}
 			</div>
-		</div>
+		</aside>
 	</div>
 </div>

@@ -49,12 +49,12 @@
 			label: 'When two people strongly disagree, you would…',
 			renderer: 'text'
 		},
-		disagreementResponseOther: { label: 'Disagreement response — other', renderer: 'text' },
+		disagreementResponseOther: { label: 'Disagreement response (other)', renderer: 'text' },
 		ideaNotChosen: {
 			label: 'When your idea is not chosen, your usual response',
 			renderer: 'text'
 		},
-		ideaNotChosenOther: { label: 'Idea-not-chosen — other', renderer: 'text' },
+		ideaNotChosenOther: { label: 'When their idea is not chosen (other)', renderer: 'text' },
 		comfortFeedback: {
 			label: 'Comfort receiving constructive feedback',
 			renderer: 'scale',
@@ -115,23 +115,23 @@
 </script>
 
 {#snippet textRow(label: string, text: string)}
-	<div class="border-b border-white/5 pb-4 last:border-0">
-		<h3 class="text-solar-300/60 mb-2 text-xs font-semibold tracking-wider uppercase">
+	<div class="border-b border-stone-100 pb-4 last:border-0">
+		<h3 class="mb-2 font-mono text-[11px] tracking-[0.12em] text-stone-500 uppercase">
 			{label}
 		</h3>
-		<div class="text-solar-100/90 text-sm leading-relaxed whitespace-pre-wrap">{text}</div>
+		<div class="text-[15px] leading-relaxed whitespace-pre-wrap text-stone-800">{text}</div>
 	</div>
 {/snippet}
 
 {#snippet chipsRow(label: string, items: string[])}
-	<div class="border-b border-white/5 pb-4 last:border-0">
-		<h3 class="text-solar-300/60 mb-2 text-xs font-semibold tracking-wider uppercase">
+	<div class="border-b border-stone-100 pb-4 last:border-0">
+		<h3 class="mb-2 font-mono text-[11px] tracking-[0.12em] text-stone-500 uppercase">
 			{label}
 		</h3>
 		<div class="flex flex-wrap gap-1.5">
 			{#each items as item (item)}
 				<span
-					class="text-solar-100/90 inline-flex items-center rounded-full bg-white/10 px-2.5 py-0.5 text-xs"
+					class="inline-flex items-center rounded-full border border-stone-200 bg-ecohubs-ivory px-2.5 py-0.5 text-xs text-stone-800"
 				>
 					{item}
 				</span>
@@ -142,20 +142,17 @@
 
 {#snippet scaleRow(label: string, value: number, scale: { min: string; max: string })}
 	{@const clamped = Math.max(1, Math.min(10, value))}
-	<div class="border-b border-white/5 pb-4 last:border-0">
+	<div class="border-b border-stone-100 pb-4 last:border-0">
 		<div class="mb-2 flex items-baseline justify-between gap-3">
-			<h3 class="text-solar-300/60 text-xs font-semibold tracking-wider uppercase">{label}</h3>
-			<span class="text-base font-semibold text-white"
-				>{value}<span class="text-solar-300/60 text-xs font-normal">/10</span></span
+			<h3 class="font-mono text-[11px] tracking-[0.12em] text-stone-500 uppercase">{label}</h3>
+			<span class="font-mono text-base font-medium text-ecohubs-text"
+				>{value}<span class="text-xs font-normal text-stone-500">/10</span></span
 			>
 		</div>
-		<div class="h-2 w-full overflow-hidden rounded-full bg-white/10">
-			<div
-				class="h-full rounded-full bg-linear-to-r from-emerald-500 to-amber-500"
-				style="width: {clamped * 10}%"
-			></div>
+		<div class="h-2 w-full overflow-hidden rounded-full bg-stone-100">
+			<div class="h-full rounded-full bg-ecohubs-primary" style="width: {clamped * 10}%"></div>
 		</div>
-		<div class="text-solar-300/60 mt-1.5 flex justify-between text-xs">
+		<div class="mt-1.5 flex justify-between gap-3 text-xs text-stone-500">
 			<span>{scale.min}</span>
 			<span>{scale.max}</span>
 		</div>
@@ -185,12 +182,12 @@
 	{/each}
 
 	{#if aiRecommendation}
-		<div class="border-b border-white/5 pb-4 last:border-0">
-			<h3 class="text-solar-300/60 mb-2 text-xs font-semibold tracking-wider uppercase">
-				AI Recommendation
+		<div class="border-b border-stone-100 pb-4 last:border-0">
+			<h3 class="mb-2 font-mono text-[11px] tracking-[0.12em] text-stone-500 uppercase">
+				AI recommendation
 			</h3>
 			<div
-				class="rounded-lg bg-blue-500/10 p-3 text-sm leading-relaxed whitespace-pre-wrap text-blue-200"
+				class="rounded-xl border border-stone-200 bg-ecohubs-ivory p-3.5 text-sm leading-relaxed whitespace-pre-wrap text-stone-800"
 			>
 				{aiRecommendation}
 			</div>

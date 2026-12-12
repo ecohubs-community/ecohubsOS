@@ -10,19 +10,25 @@
 <button
 	type="button"
 	{onclick}
-	class="group w-full rounded-xl border p-3 text-left transition-all hover:brightness-125 {meta.toneClass}"
+	class="w-full rounded-2xl border border-stone-200 bg-white p-3 text-left transition-colors hover:border-ecohubs-primary/50"
 >
-	<div class="flex items-start gap-2.5">
-		<Icon icon={meta.icon} class="mt-0.5 h-4 w-4 shrink-0" />
-		<div class="min-w-0 flex-1">
-			<div class="flex items-baseline justify-between gap-2">
-				<span class="text-xs font-semibold">{meta.label}</span>
+	<span class="flex items-start gap-2.5">
+		<span
+			class="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border {meta.toneClass}"
+		>
+			<Icon icon={meta.icon} class="h-3.5 w-3.5" />
+		</span>
+		<span class="min-w-0 flex-1">
+			<span class="flex items-baseline justify-between gap-2">
+				<span class="text-[12.5px] font-semibold text-stone-700">{meta.label}</span>
 				{#if draft.createdAt}
-					<span class="shrink-0 text-[10px] opacity-60">{fmtRelative(draft.createdAt)}</span>
+					<span class="shrink-0 font-mono text-[10.5px] text-stone-500">
+						{fmtRelative(draft.createdAt)}
+					</span>
 				{/if}
-			</div>
-			<p class="truncate text-sm font-medium text-white">{draft.displayName}</p>
-			<p class="truncate text-xs opacity-70">{draft.subject}</p>
-		</div>
-	</div>
+			</span>
+			<span class="block truncate text-sm font-medium text-ecohubs-text">{draft.displayName}</span>
+			<span class="block truncate text-xs text-stone-500">{draft.subject}</span>
+		</span>
+	</span>
 </button>

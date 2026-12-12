@@ -26,6 +26,10 @@
 		body = draft.body;
 	});
 
+	function handleKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape') onClose();
+	}
+
 	async function act(action: 'send' | 'dismiss') {
 		error = null;
 		busy = action;
@@ -53,121 +57,123 @@
 	}
 </script>
 
+<svelte:window onkeydown={handleKeydown} />
+
 <div
 	use:portal
-	class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-	role="dialog"
-	aria-modal="true"
-	aria-label="Review member email"
-	tabindex="-1"
+	class="fixed inset-0 z-[9999] flex items-end justify-center bg-stone-900/30 p-0 sm:items-center sm:p-4"
+	role="presentation"
 	onclick={(e) => e.target === e.currentTarget && onClose()}
-	onkeydown={(e) => e.key === 'Escape' && onClose()}
 >
 	<div
-		class="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-2xl border border-white/10 bg-[#111c1c] shadow-2xl"
+		class="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-stone-200 bg-white text-ecohubs-text sm:max-h-[90vh] sm:rounded-3xl"
+		role="dialog"
+		aria-modal="true"
+		aria-label="Review member email"
 	>
 		<!-- Header -->
-		<div class="flex items-start justify-between gap-3 border-b border-white/10 p-4">
+		<div class="flex items-start justify-between gap-3 border-b border-stone-100 px-5 py-4 sm:px-6">
 			<div class="min-w-0">
-				<div class="mb-1 flex items-center gap-2">
-					<span
-						class="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11px] font-medium {meta.toneClass}"
-					>
-						<Icon icon={meta.icon} class="h-3 w-3" />
-						{meta.label}
-					</span>
-				</div>
-				<h2 class="truncate text-base font-semibold text-white">To {draft.displayName}</h2>
-				<p class="truncate text-xs text-white/40">{draft.email}</p>
+				<span
+					class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[12px] font-medium {meta.toneClass}"
+				>
+					<Icon icon={meta.icon} class="h-3 w-3" />
+					{meta.label}
+				</span>
+				<h2 class="mt-1.5 truncate font-serif text-xl font-medium">To {draft.displayName}</h2>
+				<p class="truncate text-[13px] text-stone-600">{draft.email}</p>
 			</div>
 			<button
 				type="button"
 				onclick={onClose}
-				class="rounded-lg p-1.5 text-white/40 hover:bg-white/10 hover:text-white"
+				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-stone-200 text-stone-700 hover:border-ecohubs-dark"
 				aria-label="Close"
 			>
-				<Icon icon="tabler:x" class="h-4 w-4" />
+				<Icon icon="tabler:x" class="h-4.5 w-4.5" />
 			</button>
 		</div>
 
-		<div class="flex-1 space-y-3 overflow-y-auto p-4">
+		<div class="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6">
 			{#if meta.hint}
-				<p class="rounded-lg border border-white/10 bg-white/5 p-2.5 text-xs text-white/60">
+				<p class="rounded-xl bg-ecohubs-ivory px-3.5 py-2.5 text-[13.5px] text-stone-700">
 					{meta.hint}
 				</p>
 			{/if}
 
 			<label class="block">
-				<span class="mb-1 block text-xs font-medium text-white/60">Subject</span>
-				<input
-					bind:value={subject}
-					class="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-white focus:border-white/30 focus:outline-none"
-				/>
+				<span class="mb-1 block text-[13px] font-medium text-stone-700">Subject</span>
+				<input bind:value={subject} class="field" />
 			</label>
 
 			<label class="block">
-				<span class="mb-1 block text-xs font-medium text-white/60">
+				<span class="mb-1 block text-[13px] font-medium text-stone-700">
 					Message
-					<span class="font-normal text-white/30">— edit freely; this is what they receive</span>
+					<span class="font-normal text-stone-500">(edit freely, this is what they receive)</span>
 				</span>
 				<textarea
 					bind:value={body}
 					rows="14"
-					class="w-full resize-y rounded-lg border border-white/10 bg-black/30 px-3 py-2 font-mono text-[13px] leading-relaxed text-white focus:border-white/30 focus:outline-none"
+					class="field resize-y font-mono text-[13px] leading-relaxed"
 				></textarea>
 			</label>
 
 			{#if error}
-				<p class="rounded-lg border border-red-500/30 bg-red-500/10 p-2.5 text-sm text-red-300">
+				<p
+					class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+					role="alert"
+				>
 					{error}
 				</p>
 			{/if}
 
 			{#if confirmingDismiss}
-				<div class="rounded-lg border border-white/10 bg-white/5 p-3">
-					<p class="mb-2 text-xs text-white/60">
+				<div class="rounded-2xl border border-stone-200 p-3.5">
+					<label for="dismiss-reason" class="mb-2 block text-[13px] text-stone-700">
 						Not sending this one? A short note on why helps whoever looks later.
-					</p>
+					</label>
 					<input
+						id="dismiss-reason"
 						bind:value={dismissReason}
-						placeholder="e.g. spoke to them in person"
-						class="w-full rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-sm text-white focus:border-white/30 focus:outline-none"
+						placeholder="For example: spoke to them in person"
+						class="field"
 					/>
 				</div>
 			{/if}
 		</div>
 
 		<!-- Actions -->
-		<div class="flex items-center justify-between gap-3 border-t border-white/10 p-4">
+		<div
+			class="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 px-5 py-4 sm:px-6"
+		>
 			<button
 				type="button"
 				onclick={() => (confirmingDismiss ? act('dismiss') : (confirmingDismiss = true))}
 				disabled={!!busy}
-				class="rounded-lg border border-white/10 px-3 py-2 text-sm text-white/60 hover:bg-white/10 hover:text-white disabled:opacity-40"
+				class="btn-secondary"
 			>
 				{#if busy === 'dismiss'}
 					<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
 				{:else}
-					{confirmingDismiss ? 'Confirm — don’t send' : 'Don’t send'}
+					{confirmingDismiss ? 'Confirm: don’t send' : 'Don’t send'}
 				{/if}
 			</button>
 
-			<div class="flex items-center gap-2">
+			<div class="flex min-w-0 items-center gap-2">
 				{#if edited}
-					<span class="text-[11px] text-white/40">Edited</span>
+					<span class="font-mono text-[11px] text-stone-500 uppercase">Edited</span>
 				{/if}
 				<button
 					type="button"
 					onclick={() => act('send')}
 					disabled={!!busy || !subject.trim() || !body.trim()}
-					class="flex items-center gap-1.5 rounded-lg bg-indigo-500 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-600 disabled:opacity-40"
+					class="btn-primary min-w-0"
 				>
 					{#if busy === 'send'}
 						<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
 					{:else}
 						<Icon icon="tabler:send" class="h-4 w-4" />
 					{/if}
-					Send to {draft.displayName}
+					<span class="truncate">Send to {draft.displayName}</span>
 				</button>
 			</div>
 		</div>

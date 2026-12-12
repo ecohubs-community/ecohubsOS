@@ -28,7 +28,7 @@
 
 	const hasItems = $derived(items.length > 0);
 
-	// Load the member's own feedback the first time the window opens.
+	// Load the member's own feedback the first time the form opens.
 	$effect(() => {
 		if (os.feedbackOpen && !hasLoaded) {
 			loadList();
@@ -109,11 +109,6 @@
 		}
 	}
 
-	function open() {
-		os.openFeedback();
-		view = 'form';
-	}
-
 	function close() {
 		os.closeFeedback();
 	}
@@ -129,374 +124,164 @@
 	function handleKey(e: KeyboardEvent) {
 		if (e.key === 'Escape') close();
 	}
+
+	function handleBackdrop(e: MouseEvent) {
+		if (e.target === e.currentTarget) close();
+	}
+
+	/** Move focus into the dialog when it opens, so Escape works straight away. */
+	function focusOnOpen(node: HTMLElement) {
+		node.focus({ preventScroll: true });
+	}
+
+	const HEADINGS: Record<View, string> = {
+		form: 'Send feedback',
+		thanks: 'Feedback sent',
+		list: 'Your feedback'
+	};
 </script>
 
-<!-- Desktop floating trigger (mobile uses the + FAB menu instead) -->
-<button type="button" class="fab" class:open={os.feedbackOpen} onclick={open} aria-label="Send feedback">
-	<Icon icon="tabler:message-2" class="h-6 w-6" />
-</button>
-
+<!--
+	The form opens from "Send feedback" in the account menu, or from anywhere
+	that calls `os.openFeedback()` with a prefill. There is no trigger of its own.
+-->
 {#if os.feedbackOpen}
-	<!-- svelte-ignore a11y_no_static_element_interactions -->
-	<div class="panel" use:portal onkeydown={handleKey} role="dialog" aria-modal="false" tabindex="-1">
-		<div class="panel-header">
-			<h2>Feedback</h2>
-			<div class="header-actions">
-				{#if hasItems}
-					{#if view === 'list'}
-						<button type="button" class="text-btn" onclick={() => (view = 'form')}>
-							<Icon icon="tabler:plus" class="h-4 w-4" /> New
-						</button>
-					{:else}
-						<button type="button" class="text-btn" onclick={() => (view = 'list')}>
-							<Icon icon="tabler:list" class="h-4 w-4" /> My feedback
-						</button>
+	<div
+		class="fixed inset-0 z-50 flex items-end justify-center bg-stone-900/30 sm:items-center sm:p-4"
+		use:portal
+		onclick={handleBackdrop}
+		onkeydown={handleKey}
+		role="dialog"
+		aria-modal="true"
+		aria-labelledby="feedback-heading"
+		tabindex="-1"
+		use:focusOnOpen
+	>
+		<div
+			class="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-3xl border border-stone-200 bg-white sm:max-w-md sm:rounded-3xl"
+		>
+			<div
+				class="flex items-center justify-between gap-3 border-b border-stone-200 px-5 py-3.5 sm:px-6"
+			>
+				<h2 id="feedback-heading" class="font-serif text-xl font-medium">{HEADINGS[view]}</h2>
+				<div class="flex items-center gap-1">
+					{#if hasItems}
+						{#if view === 'list'}
+							<button
+								type="button"
+								class="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm text-stone-700 transition-colors hover:bg-stone-100 hover:text-ecohubs-dark"
+								onclick={() => (view = 'form')}
+							>
+								<Icon icon="tabler:plus" class="h-4 w-4" /> New
+							</button>
+						{:else}
+							<button
+								type="button"
+								class="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-sm text-stone-700 transition-colors hover:bg-stone-100 hover:text-ecohubs-dark"
+								onclick={() => (view = 'list')}
+							>
+								<Icon icon="tabler:list" class="h-4 w-4" /> My feedback
+							</button>
+						{/if}
 					{/if}
-				{/if}
-				<button type="button" class="close-btn" onclick={close} aria-label="Close">
-					<Icon icon="tabler:x" class="h-4 w-4" />
-				</button>
-			</div>
-		</div>
-
-		<div class="panel-body">
-			{#if view === 'form'}
-				<p class="lead">Send us your feedback</p>
-				<p class="hint">
-					We want to know how to improve ecohubsOS — or hear about any technical issues you run into.
-				</p>
-
-				<label class="field-label" for="feedback-title">Title</label>
-				<input
-					id="feedback-title"
-					class="text-input"
-					bind:value={title}
-					maxlength={TITLE_MAX}
-					placeholder="A short summary"
-				/>
-
-				<label class="field-label" for="feedback-message">Feedback</label>
-				<textarea
-					id="feedback-message"
-					class="text-input"
-					bind:value={message}
-					maxlength={MESSAGE_MAX}
-					rows="5"
-					placeholder="Tell us what's on your mind…"
-				></textarea>
-				<div class="counter">{message.length} / {MESSAGE_MAX}</div>
-
-				{#if error}
-					<div class="error">{error}</div>
-				{/if}
-
-				<button type="button" class="btn btn-primary full" onclick={submit} disabled={submitting}>
-					{#if submitting}
-						Sending…
-					{:else}
-						<Icon icon="tabler:send" class="h-4 w-4" /> Send feedback
-					{/if}
-				</button>
-			{:else if view === 'thanks'}
-				<div class="thanks">
-					<div class="thanks-icon">
-						<Icon icon="tabler:heart-handshake" class="h-10 w-10" />
-					</div>
-					<h3>Thank you!</h3>
-					<p>
-						We really appreciate you taking the time. Your feedback helps us make ecohubsOS better
-						for everyone.
-					</p>
-					<button type="button" class="btn btn-ghost full" onclick={() => (view = 'list')}>
-						<Icon icon="tabler:list" class="h-4 w-4" /> View my feedback
+					<button
+						type="button"
+						class="-mr-2 inline-flex h-10 w-10 items-center justify-center rounded-full text-stone-500 transition-colors hover:bg-stone-100 hover:text-ecohubs-text"
+						onclick={close}
+						aria-label="Close"
+					>
+						<Icon icon="tabler:x" class="h-4 w-4" />
 					</button>
 				</div>
-			{:else if view === 'list'}
-				{#if loadingList}
-					<div class="list-empty">Loading…</div>
-				{:else if items.length === 0}
-					<div class="list-empty">You haven't sent any feedback yet.</div>
-				{:else}
-					<ul class="list">
-						{#each items as item (item.id)}
-							<li class="list-item">
-								<div class="list-item-head">
-									<span class="list-item-title">{item.title}</span>
-									<span class="list-item-date">{formatDate(item.createdAt)}</span>
-								</div>
-								<p class="list-item-msg">{item.message}</p>
-							</li>
-						{/each}
-					</ul>
+			</div>
+
+			<div class="overflow-y-auto px-5 py-5 sm:px-6">
+				{#if view === 'form'}
+					<p class="mb-5 text-sm leading-relaxed text-stone-600">
+						Tell us what would make ecohubsOS better, or about anything that isn't working.
+					</p>
+
+					<label class="mb-2 block text-sm font-medium text-stone-800" for="feedback-title"
+						>Title</label
+					>
+					<input
+						id="feedback-title"
+						class="field mb-4"
+						bind:value={title}
+						maxlength={TITLE_MAX}
+						placeholder="A short summary"
+					/>
+
+					<label class="mb-2 block text-sm font-medium text-stone-800" for="feedback-message"
+						>Feedback</label
+					>
+					<textarea
+						id="feedback-message"
+						class="field resize-y"
+						bind:value={message}
+						maxlength={MESSAGE_MAX}
+						rows="5"
+						placeholder="What's on your mind?"
+					></textarea>
+					<div class="mt-1.5 mb-4 text-right font-mono text-[11px] text-stone-500">
+						{message.length} / {MESSAGE_MAX}
+					</div>
+
+					{#if error}
+						<div
+							class="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+						>
+							{error}
+						</div>
+					{/if}
+
+					<button type="button" class="btn-primary w-full" onclick={submit} disabled={submitting}>
+						{#if submitting}
+							Sending…
+						{:else}
+							<Icon icon="tabler:send" class="h-4 w-4" /> Send feedback
+						{/if}
+					</button>
+				{:else if view === 'thanks'}
+					<div class="px-2 pt-2 pb-1 text-center">
+						<div
+							class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-ecohubs-primary"
+						>
+							<Icon icon="tabler:heart-handshake" class="h-7 w-7" />
+						</div>
+						<p class="mx-auto mb-6 max-w-xs text-sm leading-relaxed text-stone-600">
+							Thanks for taking the time. It helps us make ecohubsOS better for everyone.
+						</p>
+						<button type="button" class="btn-secondary w-full" onclick={() => (view = 'list')}>
+							<Icon icon="tabler:list" class="h-4 w-4" /> View my feedback
+						</button>
+					</div>
+				{:else if view === 'list'}
+					{#if loadingList}
+						<p class="py-6 text-center text-sm text-stone-500">Loading…</p>
+					{:else if items.length === 0}
+						<p class="py-6 text-center text-sm text-stone-500">
+							You haven't sent any feedback yet.
+						</p>
+					{:else}
+						<ul class="flex flex-col gap-3">
+							{#each items as item (item.id)}
+								<li class="rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3">
+									<div class="mb-1 flex items-baseline justify-between gap-2">
+										<span class="text-sm font-medium text-ecohubs-text">{item.title}</span>
+										<span class="font-mono text-[11px] whitespace-nowrap text-stone-500"
+											>{formatDate(item.createdAt)}</span
+										>
+									</div>
+									<p class="text-sm leading-relaxed whitespace-pre-wrap text-stone-600">
+										{item.message}
+									</p>
+								</li>
+							{/each}
+						</ul>
+					{/if}
 				{/if}
-			{/if}
+			</div>
 		</div>
 	</div>
 {/if}
-
-<style>
-	.fab {
-		position: fixed;
-		right: 1.5rem;
-		bottom: 1.5rem;
-		z-index: 40;
-		display: none;
-		height: 3.25rem;
-		width: 3.25rem;
-		align-items: center;
-		justify-content: center;
-		border-radius: 9999px;
-		border: 1px solid rgba(255, 255, 255, 0.2);
-		background: rgb(99, 102, 241);
-		color: white;
-		box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
-		cursor: pointer;
-		transition:
-			transform 0.2s ease,
-			background 0.2s ease;
-	}
-	/* Desktop only — mobile opens the same window from the + FAB menu */
-	@media (min-width: 768px) {
-		.fab {
-			display: flex;
-		}
-	}
-	.fab:hover {
-		background: rgb(79, 82, 221);
-		transform: translateY(-2px);
-	}
-	.fab.open {
-		background: rgb(79, 82, 221);
-	}
-
-	.panel {
-		position: fixed;
-		z-index: 9999;
-		background: #1a1a1f;
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		display: flex;
-		flex-direction: column;
-		color: white;
-		box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-	}
-	/* Mobile: bottom sheet */
-	@media (max-width: 767px) {
-		.panel {
-			left: 0;
-			right: 0;
-			bottom: 0;
-			max-height: 85vh;
-			border-radius: 16px 16px 0 0;
-		}
-	}
-	/* Desktop: anchored card above the trigger button */
-	@media (min-width: 768px) {
-		.panel {
-			right: 1.5rem;
-			bottom: 5.25rem;
-			width: 380px;
-			max-height: 70vh;
-			border-radius: 14px;
-		}
-	}
-
-	.panel-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 0.9rem 1.1rem;
-		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-		flex-shrink: 0;
-	}
-	.panel-header h2 {
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 600;
-	}
-	.header-actions {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-	}
-	.text-btn {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-		background: rgba(255, 255, 255, 0.06);
-		border: none;
-		color: rgba(255, 255, 255, 0.85);
-		cursor: pointer;
-		padding: 0.35rem 0.6rem;
-		border-radius: 6px;
-		font-size: 0.8rem;
-	}
-	.text-btn:hover {
-		background: rgba(255, 255, 255, 0.12);
-		color: white;
-	}
-	.close-btn {
-		background: transparent;
-		border: none;
-		color: rgba(255, 255, 255, 0.5);
-		cursor: pointer;
-		padding: 0.3rem;
-		border-radius: 6px;
-	}
-	.close-btn:hover {
-		color: white;
-		background: rgba(255, 255, 255, 0.08);
-	}
-
-	.panel-body {
-		padding: 1.1rem;
-		overflow-y: auto;
-	}
-	.lead {
-		margin: 0 0 0.3rem;
-		font-size: 0.95rem;
-		font-weight: 600;
-	}
-	.hint {
-		margin: 0 0 1rem;
-		color: rgba(255, 255, 255, 0.55);
-		font-size: 0.82rem;
-		line-height: 1.4;
-	}
-	.field-label {
-		display: block;
-		font-size: 0.8rem;
-		font-weight: 500;
-		margin-bottom: 0.35rem;
-	}
-	.text-input {
-		width: 100%;
-		background: rgba(0, 0, 0, 0.35);
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		border-radius: 8px;
-		padding: 0.55rem 0.75rem;
-		color: white;
-		font-family: inherit;
-		font-size: 0.9rem;
-		margin-bottom: 0.8rem;
-		resize: vertical;
-	}
-	.text-input:focus {
-		outline: none;
-		border-color: rgba(99, 102, 241, 0.6);
-	}
-	.counter {
-		text-align: right;
-		font-size: 0.72rem;
-		color: rgba(255, 255, 255, 0.4);
-		margin-top: -0.6rem;
-		margin-bottom: 0.6rem;
-	}
-	.error {
-		margin-bottom: 0.8rem;
-		padding: 0.55rem 0.75rem;
-		background: rgba(239, 68, 68, 0.12);
-		border: 1px solid rgba(239, 68, 68, 0.3);
-		border-radius: 8px;
-		color: #fca5a5;
-		font-size: 0.82rem;
-	}
-	.btn {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.4rem;
-		border: none;
-		border-radius: 8px;
-		padding: 0.6rem 1.1rem;
-		font-weight: 500;
-		cursor: pointer;
-		font-size: 0.9rem;
-	}
-	.btn:disabled {
-		opacity: 0.5;
-		cursor: not-allowed;
-	}
-	.btn.full {
-		width: 100%;
-	}
-	.btn-primary {
-		background: rgb(99, 102, 241);
-		color: white;
-	}
-	.btn-primary:hover:not(:disabled) {
-		background: rgb(79, 82, 221);
-	}
-	.btn-ghost {
-		background: rgba(255, 255, 255, 0.06);
-		color: white;
-	}
-	.btn-ghost:hover:not(:disabled) {
-		background: rgba(255, 255, 255, 0.12);
-	}
-
-	.thanks {
-		text-align: center;
-		padding: 1rem 0.5rem 0.5rem;
-	}
-	.thanks-icon {
-		display: flex;
-		justify-content: center;
-		color: rgb(129, 140, 248);
-		margin-bottom: 0.6rem;
-	}
-	.thanks h3 {
-		margin: 0 0 0.5rem;
-		font-size: 1.15rem;
-		font-weight: 600;
-	}
-	.thanks p {
-		margin: 0 0 1.2rem;
-		color: rgba(255, 255, 255, 0.65);
-		font-size: 0.88rem;
-		line-height: 1.5;
-	}
-
-	.list {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.6rem;
-	}
-	.list-item {
-		background: rgba(0, 0, 0, 0.25);
-		border: 1px solid rgba(255, 255, 255, 0.08);
-		border-radius: 10px;
-		padding: 0.7rem 0.85rem;
-	}
-	.list-item-head {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: 0.5rem;
-		margin-bottom: 0.3rem;
-	}
-	.list-item-title {
-		font-weight: 600;
-		font-size: 0.9rem;
-	}
-	.list-item-date {
-		font-size: 0.72rem;
-		color: rgba(255, 255, 255, 0.4);
-		white-space: nowrap;
-	}
-	.list-item-msg {
-		margin: 0;
-		font-size: 0.84rem;
-		color: rgba(255, 255, 255, 0.7);
-		line-height: 1.45;
-		white-space: pre-wrap;
-	}
-	.list-empty {
-		text-align: center;
-		color: rgba(255, 255, 255, 0.5);
-		font-size: 0.88rem;
-		padding: 1.5rem 0;
-	}
-</style>

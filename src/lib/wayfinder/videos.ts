@@ -43,8 +43,7 @@ export interface WayfinderVideo {
 
 /**
  * The original welcome/intro video. Singled out because it is the one video
- * with a life outside this catalogue: it auto-opens for first-timers, pins the
- * app to the dock while unwatched, and is mirrored onto `user.introWatchedAt`
+ * with a life outside this catalogue: it is mirrored onto `user.introWatchedAt`
  * so members who watched it before Wayfinder existed keep their credit.
  */
 export const WELCOME_VIDEO_ID = 'welcome';
@@ -59,16 +58,6 @@ export const WAYFINDER_VIDEOS: WayfinderVideo[] = [
 		rewardEco: 20,
 		tags: ['Start here', 'Membership'],
 		durationSeconds: 649
-	},
-	{
-		id: 'desktop-intro',
-		title: 'Getting around the desktop',
-		description:
-			'A tour of ecohubsOS itself — the dock, All Apps, windows, and where to find the things you need.',
-		src: '/videos/wayfinder/desktop-intro.mp4',
-		rewardEco: 10,
-		tags: ['Start here', 'ecohubsOS'],
-		durationSeconds: 243
 	},
 	{
 		id: 'membership-profile',

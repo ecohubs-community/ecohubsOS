@@ -47,6 +47,9 @@
 	const eligibility = $derived(auth.can('proposal.vote'));
 	const isEligibleVoter = $derived(eligibility.allowed);
 	const ineligibleReason = $derived(eligibility.allowed ? null : eligibility.message);
+	// A trial member is the common case and the one with a clear end, so they
+	// get a plain sentence up front; the policy's own message follows as detail.
+	const isTrialBlock = $derived(!eligibility.allowed && eligibility.reason === 'needs_role');
 
 	const canVote = $derived(
 		proposal.status === 'active' && !proposal.userHasVoted && isEligibleVoter
@@ -68,21 +71,27 @@
 	}
 </script>
 
-<div class="detail-root">
-	<button class="back-btn" onclick={onBack}>
+<div class="flex flex-col gap-6">
+	<button
+		type="button"
+		class="-ml-1 inline-flex h-10 items-center gap-1 self-start rounded-full px-2 text-sm text-stone-600 transition-colors hover:text-ecohubs-dark"
+		onclick={onBack}
+	>
 		<Icon icon="tabler:chevron-left" class="h-4 w-4" />
 		Back to proposals
 	</button>
 
-	<div class="head">
-		<div class="head-pills">
-			<span class="type-pill type-{proposal.type}">{proposal.type}</span>
-			{#each proposal.tags as tag}
-				<span class="tag-pill">#{tag}</span>
+	<div>
+		<div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+			<span class="tag border border-stone-200 bg-white text-stone-700">{proposal.type}</span>
+			{#each proposal.tags as tag (tag)}
+				<span class="font-mono text-[11px] text-stone-500">#{tag}</span>
 			{/each}
 		</div>
-		<h1>{proposal.title}</h1>
-		<div class="head-meta">
+		<h2 class="mt-3 font-serif text-2xl leading-snug font-medium tracking-tight sm:text-3xl">
+			{proposal.title}
+		</h2>
+		<p class="mt-2 text-sm text-stone-500">
 			<span>Created {fmtAbsolute(proposal.createdAt)}</span>
 			{#if proposal.status === 'deliberating'}
 				<span
@@ -103,64 +112,66 @@
 			{:else}
 				<span>· Closed {fmtAbsolute(proposal.voteClosesAt)}</span>
 			{/if}
-		</div>
+		</p>
 	</div>
 
 	{#if proposal.status === 'withdrawn'}
-		<div class="withdrawn-callout">
-			<div class="withdrawn-head">
+		<div class="flex flex-col gap-2 rounded-2xl border border-stone-200 bg-stone-50 px-5 py-4">
+			<div class="kicker inline-flex items-center gap-1.5 text-stone-700">
 				<Icon icon="tabler:ban" class="h-4 w-4" />
-				<span>Proposal withdrawn by an admin</span>
+				<span>Withdrawn by an admin</span>
 			</div>
 			{#if proposal.withdrawalReason}
-				<p class="withdrawn-reason">{proposal.withdrawalReason}</p>
+				<p class="text-[15px] leading-relaxed whitespace-pre-wrap text-stone-800">
+					{proposal.withdrawalReason}
+				</p>
 			{:else}
-				<p class="withdrawn-reason muted">No reason provided.</p>
+				<p class="text-sm text-stone-500 italic">No reason given.</p>
 			{/if}
 		</div>
 	{/if}
 
-	<section class="body-section">
+	<section class="body-section card px-5 py-4 sm:px-6 sm:py-5">
 		<MarkdownView source={proposal.body} />
 	</section>
 
 	{#if proposal.motion}
 		<!-- Set apart from the description on purpose: this is the text a Yes
 		     ratifies, so it must not read as more prose about the proposal. -->
-		<section class="motion-section">
-			<h2 class="motion-head">
+		<section
+			class="motion-section rounded-2xl border border-l-4 border-stone-200 border-l-ecohubs-primary bg-ecohubs-ivory px-5 py-4 sm:px-6 sm:py-5"
+		>
+			<h3 class="flex items-center gap-2 font-serif text-lg font-medium text-ecohubs-dark">
 				<Icon icon="tabler:gavel" class="h-4 w-4" />
 				Motion
-			</h2>
-			<p class="motion-note">This is the exact wording being voted on.</p>
-			<div class="motion-body">
-				<MarkdownView source={proposal.motion} />
-			</div>
+			</h3>
+			<p class="mt-0.5 mb-3 text-sm text-stone-600">This is the exact wording being voted on.</p>
+			<MarkdownView source={proposal.motion} />
 		</section>
 	{/if}
 
 	{#if proposal.linkedApplicationId}
-		<button class="view-application-btn" onclick={() => (applicationOpen = true)}>
+		<button type="button" class="btn-secondary self-start" onclick={() => (applicationOpen = true)}>
 			<Icon icon="tabler:file-text" class="h-4 w-4" />
-			View Full Application
+			View the full application
 		</button>
 	{/if}
 
-	<section class="vote-section">
-		<h2>
+	<section class="card flex flex-col gap-4 px-5 py-5 sm:px-6">
+		<h3 class="font-serif text-xl font-medium">
 			{#if proposal.status === 'deliberating'}
 				Voting hasn't opened yet
 			{:else if proposal.status === 'active'}
 				Cast your vote
 			{:else if proposal.status === 'withdrawn'}
-				Withdrawn — voting was cancelled
+				Withdrawn, so voting was cancelled
 			{:else}
 				Outcome
 			{/if}
-		</h2>
+		</h3>
 
 		{#if proposal.status === 'deliberating'}
-			<p class="hint">
+			<p class="text-sm leading-relaxed text-stone-600">
 				This proposal is in its deliberation period. Discuss it in the forum or on Discord. Voting
 				opens in {fmtCountdown(proposal.voteOpensAt)}.
 			</p>
@@ -168,67 +179,116 @@
 
 		{#if proposal.status === 'closed' || proposal.status === 'ratifying' || proposal.status === 'ratified'}
 			{#if proposal.result === 'approved'}
-				<p class="result result-pass">
-					✅ Approved
-					{#if proposal.status === 'ratifying'}
-						— in 30-day ratification period{/if}
+				<p class="flex items-center gap-2 font-medium text-ecohubs-dark">
+					<Icon icon="tabler:circle-check" class="h-5 w-5 shrink-0 text-ecohubs-primary" />
+					<span>
+						Approved{#if proposal.status === 'ratifying'}, now in its 30-day ratification period{/if}
+					</span>
 				</p>
 			{:else if proposal.result === 'rejected'}
-				<p class="result result-fail">❌ Rejected</p>
+				<p class="flex items-center gap-2 font-medium text-rose-800">
+					<Icon icon="tabler:circle-x" class="h-5 w-5 shrink-0" />
+					Rejected
+				</p>
 			{:else if proposal.result === 'needs_review'}
-				<p class="result result-review">🔍 Needs Review</p>
+				<p class="flex items-center gap-2 font-medium text-amber-900">
+					<Icon icon="tabler:eye-search" class="h-5 w-5 shrink-0 text-ecohubs-accent" />
+					Needs review
+				</p>
 			{:else if proposal.result === 'tied'}
-				<p class="result result-fail">⚖️ Tied — proposal failed; status quo holds.</p>
+				<p class="flex items-center gap-2 font-medium text-rose-800">
+					<Icon icon="tabler:scale" class="h-5 w-5 shrink-0" />
+					Tied, so the proposal failed and nothing changes.
+				</p>
 			{/if}
 		{/if}
 
 		{#if proposal.userHasVoted && proposal.status === 'active'}
-			<p class="hint">You have already voted on this proposal.</p>
-		{:else if !isEligibleVoter && proposal.status === 'active'}
-			<p class="hint hint-locked">
-				<Icon icon="tabler:lock" class="h-4 w-4 shrink-0" />
-				{ineligibleReason}
+			<p class="flex items-center gap-2 text-sm text-stone-600">
+				<Icon icon="tabler:check" class="h-4 w-4 shrink-0 text-ecohubs-primary" />
+				You have voted on this proposal.
 			</p>
+		{:else if !isEligibleVoter && proposal.status === 'active'}
+			<div
+				class="flex items-start gap-2.5 rounded-2xl bg-ecohubs-ivory px-4 py-3 text-sm text-stone-700"
+			>
+				<Icon icon="tabler:lock" class="mt-0.5 h-4 w-4 shrink-0 text-stone-500" />
+				<div>
+					{#if isTrialBlock}
+						<p class="font-medium text-ecohubs-text">Voting opens once your trial ends.</p>
+						<p class="mt-0.5 text-stone-600">{ineligibleReason}</p>
+					{:else}
+						<p>{ineligibleReason}</p>
+					{/if}
+				</div>
+			</div>
 		{/if}
 
 		{#if inlineError}
-			<div class="error-banner">{inlineError}</div>
+			<div class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+				{inlineError}
+			</div>
 		{/if}
 
-		<div class="tally">
-			{#each proposal.choices as choice}
+		<div class="flex flex-col gap-4 sm:gap-3">
+			{#each proposal.choices as choice (choice)}
 				{@const count = proposal.votesByChoice[choice] ?? 0}
 				{@const percent = pct(choice)}
-				<div class="tally-row">
-					<button class="choice-btn" disabled={!canVote} onclick={() => (modalChoice = choice)}>
-						{choice}
-					</button>
-					<div class="bar-wrap" aria-label={`${count} votes (${percent}%)`}>
-						<div class="bar" style="width: {percent}%"></div>
+				<div
+					class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 sm:grid-cols-[10rem_minmax(0,1fr)_7rem]"
+				>
+					{#if canVote}
+						<button
+							type="button"
+							class="btn-secondary justify-start truncate sm:order-1"
+							onclick={() => (modalChoice = choice)}
+						>
+							{choice}
+						</button>
+					{:else}
+						<!-- Not a button when it can't be pressed: a row of greyed-out
+						     buttons reads as broken, and the note above says why. -->
+						<span class="truncate text-sm font-medium text-stone-800 sm:order-1">{choice}</span>
+					{/if}
+					<div class="text-right font-mono text-xs text-stone-600 sm:order-3">
+						{count} ({percent}%)
 					</div>
-					<div class="tally-count">{count} ({percent}%)</div>
+					<div
+						class="col-span-2 h-2 overflow-hidden rounded-full bg-stone-100 sm:order-2 sm:col-span-1"
+						aria-label={`${count} votes (${percent}%)`}
+					>
+						<div
+							class="h-full rounded-full bg-ecohubs-primary transition-[width] duration-300"
+							style="width: {percent}%"
+						></div>
+					</div>
 				</div>
 			{/each}
 		</div>
 
-		<div class="totals">{TOTAL} {TOTAL === 1 ? 'vote' : 'votes'} cast</div>
+		<p class="font-mono text-xs text-stone-500">
+			{TOTAL}
+			{TOTAL === 1 ? 'vote' : 'votes'} cast
+		</p>
 	</section>
 
-	<section class="voters-section">
-		<h2>Voters</h2>
+	<section class="flex flex-col gap-3">
+		<h3 class="font-serif text-xl font-medium">Voters</h3>
 		{#if proposal.voters.length === 0}
-			<p class="hint">No votes yet.</p>
+			<p class="text-sm text-stone-500">No votes yet.</p>
 		{:else}
-			<ul class="voters">
+			<ul class="card divide-y divide-stone-100">
 				{#each proposal.voters as v (v.userId + ':' + v.votedAt)}
-					<li class="voter">
-						<div class="voter-head">
-							<span class="voter-name">{v.displayName}</span>
-							<span class="voter-choice">voted <strong>{v.choice}</strong></span>
-							<span class="voter-time">{fmtAbsolute(v.votedAt)}</span>
+					<li class="px-5 py-3.5">
+						<div class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
+							<span class="font-medium text-ecohubs-text">{v.displayName}</span>
+							<span class="text-stone-600"
+								>voted <strong class="font-medium">{v.choice}</strong></span
+							>
+							<span class="text-xs text-stone-500 sm:ml-auto">{fmtAbsolute(v.votedAt)}</span>
 						</div>
 						{#if v.reason}
-							<p class="voter-reason">{v.reason}</p>
+							<p class="mt-1.5 text-sm leading-relaxed text-stone-700 italic">{v.reason}</p>
 						{/if}
 					</li>
 				{/each}
@@ -249,276 +309,3 @@
 	open={applicationOpen}
 	onClose={() => (applicationOpen = false)}
 />
-
-<style>
-	.detail-root {
-		display: flex;
-		flex-direction: column;
-		gap: 1.4rem;
-		padding: 1rem 1.2rem 2rem;
-	}
-	.back-btn {
-		align-self: flex-start;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-		background: transparent;
-		border: none;
-		color: rgba(255, 255, 255, 0.6);
-		font-size: 0.85rem;
-		cursor: pointer;
-		padding: 0.3rem 0.4rem;
-	}
-	.back-btn:hover {
-		color: white;
-	}
-	.head h1 {
-		margin: 0.4rem 0 0.6rem;
-		font-size: 1.4rem;
-	}
-	.head-pills {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.4rem;
-	}
-	.head-meta {
-		font-size: 0.8rem;
-		color: rgba(255, 255, 255, 0.5);
-	}
-	.body-section {
-		padding: 1rem 1.2rem;
-		background: rgba(255, 255, 255, 0.03);
-		border: 1px solid rgba(255, 255, 255, 0.06);
-		border-radius: 10px;
-	}
-	.motion-section {
-		padding: 1rem 1.2rem;
-		background: rgba(99, 102, 241, 0.07);
-		border: 1px solid rgba(99, 102, 241, 0.28);
-		border-left-width: 3px;
-		border-radius: 10px;
-	}
-	.motion-head {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		margin: 0;
-		font-size: 0.95rem;
-		font-weight: 600;
-		color: #c7d2fe;
-	}
-	.motion-note {
-		margin: 0.2rem 0 0.8rem;
-		font-size: 0.78rem;
-		color: rgba(255, 255, 255, 0.5);
-	}
-	.motion-body {
-		font-size: 0.95rem;
-	}
-	.view-application-btn {
-		align-self: flex-start;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		background: rgba(255, 255, 255, 0.06);
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		color: rgba(255, 255, 255, 0.9);
-		padding: 0.5rem 0.9rem;
-		border-radius: 8px;
-		font-size: 0.85rem;
-		font-weight: 500;
-		cursor: pointer;
-	}
-	.view-application-btn:hover {
-		background: rgba(255, 255, 255, 0.12);
-	}
-	.vote-section,
-	.voters-section {
-		display: flex;
-		flex-direction: column;
-		gap: 0.7rem;
-	}
-	.vote-section h2,
-	.voters-section h2 {
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 600;
-	}
-	.hint {
-		margin: 0;
-		color: rgba(255, 255, 255, 0.55);
-		font-size: 0.85rem;
-	}
-	.result {
-		margin: 0;
-		font-size: 1rem;
-		font-weight: 500;
-	}
-	.result-pass {
-		color: #86efac;
-	}
-	.result-fail {
-		color: #fda4af;
-	}
-	.result-review {
-		color: #fcd34d;
-	}
-	.withdrawn-callout {
-		background: rgba(113, 113, 122, 0.12);
-		border: 1px solid rgba(113, 113, 122, 0.35);
-		border-radius: 10px;
-		padding: 0.9rem 1rem;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-	.withdrawn-head {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4rem;
-		font-size: 0.85rem;
-		font-weight: 600;
-		color: #d4d4d8;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
-	}
-	.withdrawn-reason {
-		margin: 0;
-		font-size: 0.95rem;
-		line-height: 1.55;
-		color: rgba(255, 255, 255, 0.85);
-		white-space: pre-wrap;
-	}
-	.withdrawn-reason.muted {
-		color: rgba(255, 255, 255, 0.5);
-		font-style: italic;
-	}
-	.tally {
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-	.tally-row {
-		display: grid;
-		grid-template-columns: 9rem 1fr 6rem;
-		align-items: center;
-		gap: 0.7rem;
-	}
-	.choice-btn {
-		background: rgba(99, 102, 241, 0.18);
-		border: 1px solid rgba(99, 102, 241, 0.35);
-		color: #c7d2fe;
-		padding: 0.45rem 0.8rem;
-		border-radius: 8px;
-		font-size: 0.85rem;
-		font-weight: 500;
-		cursor: pointer;
-	}
-	.choice-btn:hover:not(:disabled) {
-		background: rgba(99, 102, 241, 0.28);
-	}
-	.choice-btn:disabled {
-		background: rgba(255, 255, 255, 0.05);
-		border-color: rgba(255, 255, 255, 0.08);
-		color: rgba(255, 255, 255, 0.4);
-		cursor: not-allowed;
-	}
-	.bar-wrap {
-		height: 8px;
-		background: rgba(255, 255, 255, 0.06);
-		border-radius: 4px;
-		overflow: hidden;
-	}
-	.bar {
-		height: 100%;
-		background: linear-gradient(90deg, rgba(129, 140, 248, 0.65), rgba(99, 102, 241, 0.85));
-		transition: width 0.3s;
-	}
-	.tally-count {
-		font-size: 0.8rem;
-		color: rgba(255, 255, 255, 0.6);
-		text-align: right;
-	}
-	.totals {
-		font-size: 0.8rem;
-		color: rgba(255, 255, 255, 0.45);
-	}
-	.voters {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: 0.5rem;
-	}
-	.voter {
-		padding: 0.6rem 0.9rem;
-		background: rgba(255, 255, 255, 0.03);
-		border: 1px solid rgba(255, 255, 255, 0.06);
-		border-radius: 8px;
-	}
-	.voter-head {
-		display: flex;
-		gap: 0.6rem;
-		flex-wrap: wrap;
-		font-size: 0.85rem;
-	}
-	.voter-name {
-		font-weight: 500;
-	}
-	.voter-choice {
-		color: rgba(255, 255, 255, 0.65);
-	}
-	.voter-time {
-		color: rgba(255, 255, 255, 0.4);
-		margin-left: auto;
-	}
-	.voter-reason {
-		margin: 0.4rem 0 0;
-		font-size: 0.85rem;
-		color: rgba(255, 255, 255, 0.75);
-		font-style: italic;
-	}
-	.error-banner {
-		padding: 0.6rem 0.8rem;
-		background: rgba(239, 68, 68, 0.12);
-		border: 1px solid rgba(239, 68, 68, 0.3);
-		border-radius: 8px;
-		color: #fca5a5;
-		font-size: 0.85rem;
-	}
-	.type-pill,
-	.tag-pill {
-		display: inline-flex;
-		padding: 0.1rem 0.5rem;
-		border-radius: 999px;
-		font-size: 0.7rem;
-		font-weight: 500;
-		text-transform: capitalize;
-	}
-	.type-pill {
-		background: rgba(255, 255, 255, 0.06);
-		border: 1px solid rgba(255, 255, 255, 0.1);
-		color: rgba(255, 255, 255, 0.75);
-	}
-	.type-operational {
-		color: #93c5fd;
-	}
-	.type-strategic {
-		color: #c4b5fd;
-	}
-	.type-constitutional {
-		color: #fca5a5;
-	}
-	.tag-pill {
-		background: rgba(99, 102, 241, 0.1);
-		color: rgba(199, 210, 254, 0.85);
-	}
-
-	.hint-locked {
-		display: flex;
-		align-items: center;
-		gap: 0.45rem;
-		color: rgba(255, 255, 255, 0.6);
-	}
-</style>

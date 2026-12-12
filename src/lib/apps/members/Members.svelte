@@ -1,37 +1,53 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { fade } from 'svelte/transition';
+	import { onMount, tick } from 'svelte';
+	import { fade, fly } from 'svelte/transition';
 	import Icon from '@iconify/svelte';
 	import OnboardingDetails from './OnboardingDetails.svelte';
-	import { resolveRole, ROLE_GROUPS, type Role } from '$lib/policy';
+	import { resolveRole, type Role } from '$lib/policy';
+	import { completionRequiredSubstepIds } from '$lib/onboarding/stepManager';
 
-	type OnboardingFilter = 'All' | 'Not Started' | 'In Progress' | 'Complete' | 'Pending Login';
+	type OnboardingStatus = 'Complete' | 'In Progress' | 'Not Started' | 'Pending Login';
+	type OnboardingFilter = 'All' | 'Not Started' | 'In Progress' | 'Complete';
+
+	/**
+	 * Where someone stands, as one value. `pendingLogin` people were accepted
+	 * but have no account yet, so they carry no membership status of their own.
+	 */
+	type Status = 'active' | 'standby' | 'pending' | 'left';
+	type StatusFilter = 'all' | Status;
+
+	const STATUS_META: Record<Status, { label: string; tag: string }> = {
+		active: { label: 'Active', tag: 'bg-emerald-100 text-ecohubs-dark' },
+		standby: { label: 'Standby', tag: 'bg-amber-100 text-amber-900' },
+		pending: { label: 'Not logged in', tag: 'bg-stone-200 text-stone-700' },
+		left: { label: 'Left', tag: 'bg-rose-100 text-rose-800' }
+	};
+
+	const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
+		{ id: 'all', label: 'All' },
+		{ id: 'active', label: 'Active' },
+		{ id: 'standby', label: 'Standby' },
+		{ id: 'pending', label: 'Not logged in yet' },
+		{ id: 'left', label: 'Left' }
+	];
+
+	const ONBOARDING_FILTERS: { id: OnboardingFilter; label: string }[] = [
+		{ id: 'All', label: 'Any onboarding' },
+		{ id: 'Not Started', label: 'Not started' },
+		{ id: 'In Progress', label: 'In progress' },
+		{ id: 'Complete', label: 'Done' }
+	];
 
 	/**
 	 * Role is the absence or presence of a group, so trial has no badge of its
 	 * own in `groups` — it has to be derived. Showing it matters: trial is the
 	 * level where the inactivity timer runs shortest.
 	 */
-	const ROLE_STYLE: Record<Role, string> = {
-		trial: 'border-amber-400/25 bg-amber-400/10 text-amber-300',
-		member: 'border-white/15 bg-white/5 text-white/70',
-		steward: 'border-teal-400/30 bg-teal-400/10 text-teal-300',
-		admin: 'border-blue-400/30 bg-blue-400/10 text-blue-300'
-	};
 	const ROLE_LABEL: Record<Role, string> = {
 		trial: 'Trial',
 		member: 'Member',
 		steward: 'Steward',
 		admin: 'Admin'
-	};
-
-	/** One icon per manageable group, so the toggles fit on a single line. */
-	const GROUP_ICON: Record<string, string> = {
-		[ROLE_GROUPS.steward]: 'tabler:shield-check',
-		'EcoHubs Blog': 'tabler:article',
-		'EcoHubs Newsletter': 'tabler:mail',
-		'EcoHubs Blueprint': 'tabler:map-2',
-		'EcoHubs Social': 'tabler:share'
 	};
 
 	interface Member {
@@ -41,7 +57,8 @@
 		groups: string[];
 		membershipStatus?: 'active' | 'standby' | 'exited';
 		lastLogin: string | null;
-		onboardingStatus: 'Complete' | 'In Progress' | 'Not Started' | 'Pending Login';
+		onboardingStatus: OnboardingStatus;
+		onboardingPending?: string[];
 		onboardingProgress: string;
 		onboardingStartedAt: string | null;
 		onboardingCompletedAt: string | null;
@@ -57,57 +74,88 @@
 
 	let members: Member[] = $state([]);
 	let isLoading = $state(true);
-	let error = $state<string | null>(null);
-	let activeFilter = $state<OnboardingFilter>('All');
+	// Kept apart: a failed toggle must not replace the whole list with an error.
+	let loadError = $state<string | null>(null);
+	let actionError = $state<string | null>(null);
 
-	let filteredMembers = $derived(
-		activeFilter === 'All' ? members : members.filter((m) => m.onboardingStatus === activeFilter)
+	let statusFilter = $state<StatusFilter>('all');
+	let onboardingFilter = $state<OnboardingFilter>('All');
+	let query = $state('');
+
+	function statusOf(m: Member): Status {
+		if (m.pendingLogin) return 'pending';
+		if (m.membershipStatus === 'standby') return 'standby';
+		if (m.membershipStatus === 'exited') return 'left';
+		return 'active';
+	}
+
+	const statusCounts = $derived.by(() => {
+		const counts: Record<StatusFilter, number> = {
+			all: members.length,
+			active: 0,
+			standby: 0,
+			pending: 0,
+			left: 0
+		};
+		for (const m of members) counts[statusOf(m)]++;
+		return counts;
+	});
+
+	const filteredMembers = $derived.by(() => {
+		const q = query.trim().toLowerCase();
+		return members.filter(
+			(m) =>
+				(statusFilter === 'all' || statusOf(m) === statusFilter) &&
+				(onboardingFilter === 'All' || m.onboardingStatus === onboardingFilter) &&
+				(!q || m.name.toLowerCase().includes(q) || m.email.toLowerCase().includes(q))
+		);
+	});
+
+	const filtersActive = $derived(
+		statusFilter !== 'all' || onboardingFilter !== 'All' || query.trim() !== ''
 	);
 
-	const FILTERS: OnboardingFilter[] = [
-		'All',
-		'Not Started',
-		'In Progress',
-		'Complete',
-		'Pending Login'
-	];
-
-	// Modal state
-	let showOnboardingModal = $state(false);
-	let selectedMember = $state<Member | null>(null);
+	function clearFilters() {
+		statusFilter = 'all';
+		onboardingFilter = 'All';
+		query = '';
+	}
 
 	onMount(async () => {
 		void loadManageableGroups();
 		try {
 			const res = await fetch('/api/admin/members');
 			if (!res.ok) {
-				if (res.status === 403) throw new Error('Access Denied: Admins only');
-				throw new Error('Failed to fetch members');
+				if (res.status === 403) throw new Error('Only admins can see this list.');
+				throw new Error('Could not load members.');
 			}
 			const data = await res.json();
 			members = data.members;
 		} catch (e) {
 			console.error(e);
-			error = e instanceof Error ? e.message : 'Unknown error';
+			loadError = e instanceof Error ? e.message : 'Unknown error';
 		} finally {
 			isLoading = false;
 		}
 	});
 
-	function getStatusColor(status: string) {
-		switch (status) {
+	const REQUIRED_STEP_COUNT = completionRequiredSubstepIds().length;
+
+	function onboardingLabel(m: Member): string {
+		switch (m.onboardingStatus) {
 			case 'Complete':
-				return 'text-green-400 bg-green-400/10 border-green-400/20';
-			case 'In Progress':
-				return 'text-yellow-400 bg-yellow-400/10 border-yellow-400/20';
-			case 'Pending Login':
-				return 'text-orange-400 bg-orange-400/10 border-orange-400/20';
+				return 'Done';
+			case 'In Progress': {
+				const open = m.onboardingPending?.length;
+				if (open === undefined || REQUIRED_STEP_COUNT === 0) return 'In progress';
+				return `${REQUIRED_STEP_COUNT - open} of ${REQUIRED_STEP_COUNT} steps`;
+			}
 			default:
-				return 'text-slate-400 bg-slate-400/10 border-slate-400/20';
+				return 'Not started';
 		}
 	}
 
-	function formatDate(dateString: string | null) {
+	function formatDate(dateString: string | null | undefined) {
 		if (!dateString) return 'Never';
 		return new Date(dateString).toLocaleDateString([], {
 			month: 'short',
@@ -115,6 +163,25 @@
 			hour: '2-digit',
 			minute: '2-digit'
 		});
+	}
+
+	/** "Today", "3 days ago", "5 weeks ago", then a plain date. */
+	function relativeDate(dateString: string | null | undefined): string {
+		if (!dateString) return 'Never';
+		const then = new Date(dateString);
+		const now = new Date();
+		const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+		const startOfThen = new Date(then.getFullYear(), then.getMonth(), then.getDate());
+		const days = Math.round((startOfToday.getTime() - startOfThen.getTime()) / 86_400_000);
+		if (days <= 0) return 'Today';
+		if (days === 1) return 'Yesterday';
+		if (days < 14) return `${days} days ago`;
+		if (days < 60) return `${Math.floor(days / 7)} weeks ago`;
+		return then.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+	}
+
+	function initials(name: string) {
+		return name.slice(0, 2).toUpperCase();
 	}
 
 	let copiedWalletId = $state<string | null>(null);
@@ -131,7 +198,7 @@
 		}, 1500);
 	}
 
-	// Steward role assignment (Authentik group "EcoHubs Steward")
+	// Role and tool access (allowlisted Authentik groups)
 	interface ManageableGroup {
 		group: string;
 		label: string;
@@ -141,6 +208,8 @@
 	// Built from the server's allowlist rather than hardcoded, so the set of
 	// toggles and the set the API will accept cannot drift apart.
 	let manageableGroups = $state<ManageableGroup[]>([]);
+	const roleGroups = $derived(manageableGroups.filter((g) => g.kind === 'role'));
+	const toolGroups = $derived(manageableGroups.filter((g) => g.kind === 'grant'));
 	// Keyed `${userId}:${group}` — several toggles can be in flight at once
 	// without one member's click disabling another's.
 	let groupBusy = $state<Record<string, boolean>>({});
@@ -153,7 +222,7 @@
 				manageableGroups = data.groups ?? [];
 			}
 		} catch {
-			// Non-critical: the table still lists members without the toggles.
+			// Non-critical: the list still shows members without the toggles.
 		}
 	}
 
@@ -167,7 +236,7 @@
 
 		const action = holdsGroup(member, group) ? 'remove' : 'add';
 		groupBusy = { ...groupBusy, [key]: true };
-		error = null;
+		actionError = null;
 		try {
 			const res = await fetch('/api/admin/groups', {
 				method: 'POST',
@@ -175,301 +244,467 @@
 				body: JSON.stringify({ userId: member.id, group, action })
 			});
 			const data = await res.json().catch(() => ({}));
-			if (!res.ok) throw new Error(data.message || 'Failed to update access');
+			if (!res.ok) throw new Error(data.message || 'Could not update access.');
 			member.groups = data.groups;
 		} catch (e) {
-			error = e instanceof Error ? e.message : 'Failed to update access';
+			actionError = e instanceof Error ? e.message : 'Could not update access.';
 		} finally {
 			groupBusy = { ...groupBusy, [key]: false };
 		}
 	}
 
-	function openOnboardingDetails(member: Member) {
-		selectedMember = member;
-		showOnboardingModal = true;
+	// Drawer: one member's details. Held by id so it always reads the live row.
+	let selectedId = $state<string | null>(null);
+	const selected = $derived(members.find((m) => m.id === selectedId) ?? null);
+	let closeButton = $state<HTMLButtonElement | null>(null);
+	let returnFocus: HTMLElement | null = null;
+
+	async function openMember(member: Member, e: MouseEvent) {
+		returnFocus = e.currentTarget as HTMLElement;
+		selectedId = member.id;
+		actionError = null;
+		await tick();
+		closeButton?.focus({ preventScroll: true });
 	}
 
-	function closeOnboardingDetails() {
-		showOnboardingModal = false;
-		selectedMember = null;
+	function closeMember() {
+		selectedId = null;
+		actionError = null;
+		returnFocus?.focus({ preventScroll: true });
+		returnFocus = null;
+	}
+
+	function onWindowKeydown(e: KeyboardEvent) {
+		if (e.key === 'Escape' && selectedId) closeMember();
 	}
 </script>
 
-<div class="text-solar-50 relative flex h-full min-h-full flex-col overflow-hidden bg-solar-900/50">
-	{#if isLoading}
-		<div class="text-solar-300 flex flex-1 items-center justify-center p-8">
-			<Icon icon="svg-spinners:90-ring-with-bg" class="mr-2 h-6 w-6" />
-			Loading members...
-		</div>
-	{:else if error}
-		<div class="flex flex-1 items-center justify-center p-8 text-red-400">
-			<Icon icon="tabler:alert-triangle" class="mr-2 h-6 w-6" />
-			{error}
-		</div>
+<svelte:window onkeydown={onWindowKeydown} />
+
+{#snippet avatar(member: Member, size: 'sm' | 'lg')}
+	<span
+		class="flex shrink-0 items-center justify-center overflow-hidden rounded-full font-semibold
+			{size === 'lg' ? 'h-13 w-13 text-sm' : 'h-9 w-9 text-[12.5px]'}
+			{member.pendingLogin
+			? 'border border-dashed border-stone-400 bg-stone-100 text-stone-600'
+			: size === 'lg'
+				? 'bg-ecohubs-dark text-white'
+				: 'bg-emerald-50 text-ecohubs-dark'}"
+		aria-hidden="true"
+	>
+		{#if member.avatarUrl}
+			<img src={member.avatarUrl} alt="" class="h-full w-full object-cover" />
+		{:else}
+			{initials(member.name)}
+		{/if}
+	</span>
+{/snippet}
+
+{#snippet statusTag(member: Member)}
+	{@const meta = STATUS_META[statusOf(member)]}
+	<span class="tag {meta.tag}">{meta.label}</span>
+{/snippet}
+
+{#snippet points(member: Member)}
+	<!-- Null is "never synced", not zero. Offcoin accounts start at 0, so a zero
+	     here would state something about the member we never looked up. Each
+	     figure is nullable on its own: a member linked before the ECO column
+	     existed has a level and no balance. -->
+	{#if member.pendingLogin}
+		<span class="text-stone-400">--</span>
 	{:else}
-		<div class="overflow-x-auto p-6" transition:fade>
-			<div class="mb-4 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-				<h2 class="flex items-center gap-2 text-xl font-bold">
-					<Icon icon="tabler:users" class="text-solar-400 h-6 w-6" />
-					Community Members
-					<span
-						class="text-solar-400/60 ml-2 rounded-full border border-white/5 bg-solar-900/40 px-2 py-0.5 text-sm font-normal"
-					>
-						{members.length} Total
-					</span>
-				</h2>
-			</div>
-
-			<!-- Onboarding filter tabs -->
-			<div class="mb-4 flex gap-1 rounded-lg border border-white/10 bg-white/5 p-1">
-				{#each FILTERS as filter (filter)}
-					{@const count =
-						filter === 'All'
-							? members.length
-							: members.filter((m) => m.onboardingStatus === filter).length}
-					<button
-						type="button"
-						class="flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors
-							{activeFilter === filter ? 'bg-white/10 text-white' : 'text-white/50 hover:text-white/70'}"
-						onclick={() => (activeFilter = filter)}
-					>
-						{filter}
-						<span
-							class="rounded-full px-1.5 py-0.5 text-[10px]
-								{activeFilter === filter ? 'bg-white/10' : 'bg-white/5'}"
-						>
-							{count}
-						</span>
-					</button>
-				{/each}
-			</div>
-
-			<table class="w-full border-collapse text-left text-sm">
-				<thead>
-					<tr class="text-solar-400/80 border-b border-white/10">
-						<th class="px-4 py-3 font-medium">Member</th>
-						<th class="px-4 py-3 font-medium">Access</th>
-						<th class="px-4 py-3 font-medium">Wallet</th>
-						<th class="px-4 py-3 font-medium whitespace-nowrap">Intro Video</th>
-						<th class="px-4 py-3 font-medium">Onboarding</th>
-						<th class="px-4 py-3 font-medium whitespace-nowrap">Last Login</th>
-						<!-- <th class="px-4 py-3 text-right font-medium">XP</th>
-						<th class="px-4 py-3 text-right font-medium">ECO</th> -->
-					</tr>
-				</thead>
-				<tbody class="divide-y divide-white/5">
-					{#each filteredMembers as member (member.id)}
-						{@const role = resolveRole(member.groups)}
-						<tr class="group transition-colors hover:bg-white/5">
-							<td class="px-4 py-2">
-								<div class="flex items-center gap-3">
-									<div
-										class="bg-solar-800 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full ring-1 ring-white/10"
-									>
-										{#if member.avatarUrl}
-											<img
-												src={member.avatarUrl}
-												alt={member.name}
-												class="h-full w-full object-cover"
-											/>
-										{:else}
-											<span class="text-solar-400 text-xs font-bold"
-												>{member.name.slice(0, 2).toUpperCase()}</span
-											>
-										{/if}
-									</div>
-									<div class="min-w-0">
-										<div class="flex items-center gap-2">
-											<span class="text-solar-100 truncate font-medium">{member.name}</span>
-											{#if !member.pendingLogin}
-												<span
-													class="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium {ROLE_STYLE[
-														role
-													]}"
-												>
-													{ROLE_LABEL[role]}
-												</span>
-											{/if}
-											{#if member.membershipStatus === 'standby'}
-												<span
-													class="shrink-0 rounded border border-orange-400/25 bg-orange-400/10 px-1.5 py-0.5 text-[10px] font-medium text-orange-300"
-												>
-													Standby
-												</span>
-											{:else if member.membershipStatus === 'exited'}
-												<span
-													class="shrink-0 rounded border border-red-400/25 bg-red-400/10 px-1.5 py-0.5 text-[10px] font-medium text-red-300"
-												>
-													Exited
-												</span>
-											{/if}
-										</div>
-										<span class="text-solar-400/60 truncate text-xs">{member.email}</span>
-									</div>
-								</div>
-							</td>
-							<td class="px-4 py-2">
-								{#if member.pendingLogin}
-									<span class="text-xs text-white/20">--</span>
-								{:else}
-									<!-- Icon-only, so five toggles sit on one line instead of wrapping
-									     and doubling every row's height. The label lives in the tooltip;
-									     a lit chip means the member holds that group. -->
-									<div class="flex items-center gap-1">
-										{#each manageableGroups as g (g.group)}
-											{@const held = holdsGroup(member, g.group)}
-											{@const busy = groupBusy[`${member.id}:${g.group}`]}
-											<button
-												type="button"
-												onclick={() => toggleGroup(member, g.group)}
-												disabled={busy}
-												aria-label={held ? `Remove ${g.label} access` : `Grant ${g.label} access`}
-												aria-pressed={held}
-												class="flex h-6 w-6 items-center justify-center rounded-md border transition-colors disabled:opacity-50
-													{held
-													? g.kind === 'role'
-														? 'border-teal-400/30 bg-teal-400/15 text-teal-300 hover:bg-teal-400/25'
-														: 'border-indigo-400/30 bg-indigo-400/15 text-indigo-300 hover:bg-indigo-400/25'
-													: 'border-white/10 bg-white/5 text-white/25 hover:bg-white/10 hover:text-white/60'}"
-												title={held ? `${g.label} — click to remove` : `Grant ${g.label} access`}
-											>
-												{#if busy}
-													<Icon icon="tabler:loader-2" class="h-3.5 w-3.5 animate-spin" />
-												{:else}
-													<Icon
-														icon={GROUP_ICON[g.group] ?? 'tabler:circle-dashed'}
-														class="h-3.5 w-3.5"
-													/>
-												{/if}
-											</button>
-										{/each}
-									</div>
-								{/if}
-							</td>
-							<td class="px-4 py-2">
-								{#if member.pendingLogin || member.level === null}
-									<!-- Null is "never synced", not level 0. Offcoin accounts start at 0, so a
-									     zero here would state something about the member we never looked up. -->
-									<span class="text-xs text-white/20" title="No Offcoin figures synced yet">--</span
-									>
-								{:else}
-									<div class="flex items-center gap-1.5 whitespace-nowrap">
-										<span
-											class="rounded border border-violet-400/25 bg-violet-400/10 px-1.5 py-0.5 text-[10px] font-medium text-violet-300"
-											title="Offcoin level"
-										>
-											L{member.level}
-										</span>
-										<!-- Each figure is nullable on its own: a member linked before the ECO
-										     column existed has a level and no balance. `?? 0` here would report an
-										     unavailable value as an earned one, which is the same lie the null
-										     level above is careful not to tell. -->
-										<span
-											class="font-mono text-[11px] {member.eco === null
-												? 'text-white/20'
-												: 'text-amber-300/90'}"
-											title={member.eco === null ? 'No ECO balance synced yet' : 'ECO balance'}
-										>
-											{member.eco === null ? '--' : member.eco.toLocaleString()}
-										</span>
-										<span class="text-white/15">/</span>
-										<span
-											class="font-mono text-[11px] {member.xp === null
-												? 'text-white/20'
-												: 'text-green-300/90'}"
-											title={member.xp === null ? 'No XP synced yet' : 'XP'}
-										>
-											{member.xp === null ? '--' : member.xp.toLocaleString()}
-										</span>
-									</div>
-								{/if}
-							</td>
-							<td class="px-4 py-2">
-								{#if member.walletAddress}
-									<div class="flex items-center gap-1">
-										<span class="font-mono text-xs text-white/60"
-											>{shortWallet(member.walletAddress)}</span
-										>
-										<button
-											class="text-solar-400 rounded p-0.5 transition-colors hover:bg-white/10 hover:text-white"
-											onclick={() => copyWallet(member.walletAddress!, member.id)}
-											title="Copy full address"
-										>
-											{#if copiedWalletId === member.id}
-												<Icon icon="tabler:check" class="h-3.5 w-3.5 text-green-400" />
-											{:else}
-												<Icon icon="tabler:copy" class="h-3.5 w-3.5" />
-											{/if}
-										</button>
-									</div>
-								{:else}
-									<span class="text-xs text-white/20">--</span>
-								{/if}
-							</td>
-							<td class="px-4 py-2">
-								{#if member.pendingLogin}
-									<span class="text-xs text-white/20">--</span>
-								{:else if member.introWatchedAt}
-									<span
-										class="inline-flex items-center gap-1 rounded-full border border-green-400/20 bg-green-400/10 px-2 py-0.5 text-[10px] font-medium text-green-300"
-										title={`Watched ${formatDate(member.introWatchedAt)}`}
-									>
-										<Icon icon="tabler:circle-check" class="h-3 w-3" />
-										Watched
-									</span>
-								{:else}
-									<span
-										class="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-white/40"
-									>
-										<Icon icon="tabler:player-play" class="h-3 w-3" />
-										Not watched
-									</span>
-								{/if}
-							</td>
-							<td class="px-4 py-2">
-								<div class="flex items-center gap-2">
-									<span
-										class={`rounded-full border px-2 py-0.5 text-xs font-medium ${getStatusColor(member.onboardingStatus)}`}
-									>
-										{member.onboardingStatus}
-									</span>
-									{#if !member.pendingLogin}
-										<button
-											class="text-solar-400 transition-colors hover:text-white"
-											onclick={() => openOnboardingDetails(member)}
-											title="View onboarding details"
-										>
-											<Icon icon="tabler:info-circle" class="h-4 w-4" />
-										</button>
-									{/if}
-								</div>
-							</td>
-							<td class="text-solar-300 px-4 py-3">
-								{#if member.pendingLogin}
-									<span class="text-xs text-orange-400/70"
-										>Invite sent {formatDate(member.inviteSentAt ?? null)}</span
-									>
-								{:else}
-									{formatDate(member.lastLogin)}
-								{/if}
-							</td>
-							<!-- <td class="px-4 py-3 text-right font-mono text-green-400">
-								{member.xp.toLocaleString()}
-							</td>
-							<td class="px-4 py-3 text-right font-mono text-amber-400">
-								{member.eco.toLocaleString()}
-							</td> -->
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
+		<span title={member.xp === null ? 'No XP synced yet' : 'XP'}
+			>{member.xp === null ? '--' : member.xp.toLocaleString()}</span
+		>
+		<span class="text-stone-400">/</span>
+		<span title={member.eco === null ? 'No ECO balance synced yet' : 'ECO balance'}
+			>{member.eco === null ? '--' : member.eco.toLocaleString()}</span
+		>
 	{/if}
-</div>
+{/snippet}
 
-<!-- Onboarding Details Modal -->
-<OnboardingDetails
-	isOpen={showOnboardingModal}
-	member={selectedMember}
-	onClose={closeOnboardingDetails}
-/>
+{#if isLoading}
+	<div class="flex items-center gap-2 py-10 text-stone-600">
+		<Icon icon="tabler:loader-2" class="h-5 w-5 animate-spin" />
+		Loading members...
+	</div>
+{:else if loadError}
+	<div
+		class="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+		role="alert"
+	>
+		<Icon icon="tabler:alert-triangle" class="h-5 w-5 shrink-0" />
+		{loadError}
+	</div>
+{:else}
+	<div in:fade={{ duration: 150 }}>
+		<!-- Search and onboarding filter -->
+		<div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+			<label class="flex flex-col gap-1.5 text-[13px] font-medium text-stone-700 sm:w-72">
+				Search
+				<span class="relative">
+					<Icon
+						icon="tabler:search"
+						class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone-400"
+					/>
+					<input
+						type="search"
+						bind:value={query}
+						placeholder="Name or email"
+						class="field rounded-full pl-10"
+					/>
+				</span>
+			</label>
+			<label class="flex flex-col gap-1.5 text-[13px] font-medium text-stone-700 sm:w-56">
+				Onboarding
+				<select bind:value={onboardingFilter} class="field rounded-full">
+					{#each ONBOARDING_FILTERS as f (f.id)}
+						<option value={f.id}>{f.label}</option>
+					{/each}
+				</select>
+			</label>
+		</div>
+
+		<!-- Status filter pills -->
+		<div role="group" aria-label="Filter by status" class="mt-5 mb-4 flex flex-wrap gap-1.5">
+			{#each STATUS_FILTERS as f (f.id)}
+				{@const on = statusFilter === f.id}
+				<button
+					type="button"
+					aria-pressed={on}
+					onclick={() => (statusFilter = f.id)}
+					class="inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors
+						{on
+						? 'border-ecohubs-dark bg-ecohubs-dark text-white'
+						: 'border-stone-300 bg-white text-stone-800 hover:border-ecohubs-dark'}"
+				>
+					{f.label}
+					<span class="font-mono text-[11.5px] {on ? 'text-emerald-100' : 'text-stone-500'}"
+						>{statusCounts[f.id]}</span
+					>
+				</button>
+			{/each}
+		</div>
+
+		{#if actionError && !selected}
+			<p
+				class="mb-4 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800"
+				role="alert"
+			>
+				<Icon icon="tabler:alert-triangle" class="h-4 w-4 shrink-0" />
+				{actionError}
+			</p>
+		{/if}
+
+		{#if filteredMembers.length === 0}
+			<div class="card px-6 py-10 text-center">
+				<p class="text-stone-600">No one matches these filters.</p>
+				{#if filtersActive}
+					<button type="button" class="btn-secondary mt-4" onclick={clearFilters}>
+						Clear filters
+					</button>
+				{/if}
+			</div>
+		{:else}
+			<!-- Wide screens: a table -->
+			<div class="card hidden overflow-x-auto md:block">
+				<table class="w-full min-w-[860px] border-collapse text-left text-sm">
+					<thead>
+						<tr
+							class="border-b border-stone-200 bg-stone-50 font-mono text-[12px] tracking-wider text-stone-600 uppercase"
+						>
+							<th class="px-5 py-3 font-medium">Member</th>
+							<th class="px-3 py-3 font-medium">Role</th>
+							<th class="px-3 py-3 font-medium">Tool access</th>
+							<th class="px-3 py-3 font-medium">Onboarding</th>
+							<th class="px-3 py-3 font-medium whitespace-nowrap">Last login</th>
+							<th class="px-5 py-3 font-medium whitespace-nowrap">XP / ECO</th>
+						</tr>
+					</thead>
+					<tbody class="divide-y divide-stone-100">
+						{#each filteredMembers as member (member.id)}
+							{@const role = resolveRole(member.groups)}
+							<tr
+								class="transition-colors {selectedId === member.id
+									? 'bg-ecohubs-ivory'
+									: 'hover:bg-stone-50'}"
+							>
+								<td class="px-5 py-3">
+									<button
+										type="button"
+										onclick={(e) => openMember(member, e)}
+										class="flex items-center gap-3 rounded-lg text-left"
+										aria-label="Show details for {member.name}"
+									>
+										{@render avatar(member, 'sm')}
+										<span class="flex min-w-0 flex-col gap-0.5">
+											<span class="flex flex-wrap items-center gap-2">
+												<span
+													class="text-[14.5px] font-semibold text-ecohubs-text underline decoration-stone-300 underline-offset-[3px] hover:decoration-ecohubs-dark"
+													>{member.name}</span
+												>
+												{@render statusTag(member)}
+											</span>
+											<span class="truncate text-[13px] text-stone-600">{member.email}</span>
+										</span>
+									</button>
+								</td>
+								<td class="px-3 py-3 font-medium text-stone-800">
+									{member.pendingLogin ? '—' : ROLE_LABEL[role]}
+								</td>
+								<td class="px-3 py-3">
+									{#if member.pendingLogin}
+										<span class="text-stone-400">—</span>
+									{:else}
+										<span class="flex gap-1">
+											{#each toolGroups as g (g.group)}
+												{@const held = holdsGroup(member, g.group)}
+												<span
+													class="rounded-full px-2 py-0.5 text-[12px] whitespace-nowrap {held
+														? 'border border-ecohubs-dark bg-ecohubs-dark text-white'
+														: 'border border-stone-200 text-stone-500'}"
+												>
+													{g.label}<span class="sr-only">{held ? ': yes' : ': no'}</span>
+												</span>
+											{/each}
+										</span>
+									{/if}
+								</td>
+								<td class="px-3 py-3 text-stone-700">{onboardingLabel(member)}</td>
+								<td class="px-3 py-3 whitespace-nowrap text-stone-700">
+									{#if member.pendingLogin}
+										<span title={formatDate(member.inviteSentAt)}
+											>Invited {relativeDate(member.inviteSentAt).toLowerCase()}</span
+										>
+									{:else}
+										<span title={formatDate(member.lastLogin)}
+											>{relativeDate(member.lastLogin)}</span
+										>
+									{/if}
+								</td>
+								<td class="px-5 py-3 font-mono text-[12.5px] whitespace-nowrap text-stone-700">
+									{@render points(member)}
+								</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+
+			<!-- Phones: a list of cards -->
+			<ul class="space-y-3 md:hidden">
+				{#each filteredMembers as member (member.id)}
+					{@const role = resolveRole(member.groups)}
+					<li>
+						<button
+							type="button"
+							onclick={(e) => openMember(member, e)}
+							class="card flex w-full flex-col gap-3 p-4 text-left transition-colors hover:border-ecohubs-primary/50
+								{selectedId === member.id ? 'bg-ecohubs-ivory' : ''}"
+						>
+							<span class="flex items-center gap-3">
+								{@render avatar(member, 'sm')}
+								<span class="flex min-w-0 flex-1 flex-col gap-0.5">
+									<span class="truncate text-[15px] font-semibold text-ecohubs-text"
+										>{member.name}</span
+									>
+									<span class="truncate text-[13px] text-stone-600">{member.email}</span>
+								</span>
+								{@render statusTag(member)}
+							</span>
+							<span class="grid grid-cols-2 gap-x-4 gap-y-1 text-[13px]">
+								<span class="text-stone-500">Role</span>
+								<span class="text-stone-800">{member.pendingLogin ? '—' : ROLE_LABEL[role]}</span>
+								<span class="text-stone-500">Onboarding</span>
+								<span class="text-stone-800">{onboardingLabel(member)}</span>
+								<span class="text-stone-500">{member.pendingLogin ? 'Invited' : 'Last login'}</span>
+								<span class="text-stone-800"
+									>{relativeDate(
+										member.pendingLogin ? member.inviteSentAt : member.lastLogin
+									)}</span
+								>
+							</span>
+						</button>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</div>
+{/if}
+
+<!-- Member drawer -->
+{#if selected}
+	{@const member = selected}
+	{@const role = resolveRole(member.groups)}
+	<!-- On narrow screens the drawer covers the page, so it gets a backdrop. -->
+	<button
+		type="button"
+		class="fixed inset-0 z-40 bg-stone-900/30 lg:hidden"
+		aria-label="Close details"
+		tabindex="-1"
+		onclick={closeMember}
+		transition:fade={{ duration: 150 }}
+	></button>
+	<aside
+		aria-label="Details for {member.name}"
+		class="fixed inset-y-0 right-0 z-50 w-full max-w-[420px] overflow-y-auto border-l border-stone-200 bg-white p-6 shadow-[-24px_0_48px_-32px_rgba(28,25,23,0.35)] sm:p-7 lg:top-16 lg:z-30"
+		transition:fly={{ x: 40, duration: 200 }}
+	>
+		<div class="flex items-start justify-between gap-3">
+			<div class="flex min-w-0 items-center gap-3.5">
+				{@render avatar(member, 'lg')}
+				<div class="min-w-0">
+					<h2 class="font-serif text-[22px] leading-tight font-medium text-ecohubs-text">
+						{member.name}
+					</h2>
+					<p class="mt-0.5 truncate text-[13.5px] text-stone-600">{member.email}</p>
+				</div>
+			</div>
+			<button
+				type="button"
+				bind:this={closeButton}
+				onclick={closeMember}
+				aria-label="Close details"
+				class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-stone-200 text-stone-700 transition-colors hover:border-ecohubs-dark"
+			>
+				<Icon icon="tabler:x" class="h-4.5 w-4.5" />
+			</button>
+		</div>
+
+		{#if actionError}
+			<p
+				class="mt-5 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800"
+				role="alert"
+			>
+				<Icon icon="tabler:alert-triangle" class="h-4 w-4 shrink-0" />
+				{actionError}
+			</p>
+		{/if}
+
+		{#if member.pendingLogin}
+			<p class="mt-6 rounded-xl bg-stone-50 px-4 py-3 text-sm leading-relaxed text-stone-700">
+				Accepted, and the invite went out {formatDate(member.inviteSentAt)}. They haven't logged in
+				yet, so there is no role or access to change until they do.
+			</p>
+		{:else}
+			<!-- Role -->
+			<h3 class="mt-6 text-[13.5px] font-semibold text-ecohubs-text">Role</h3>
+			<p class="mt-1.5 text-[15px] text-stone-800">{ROLE_LABEL[role]}</p>
+			{#each roleGroups as g (g.group)}
+				{@const held = holdsGroup(member, g.group)}
+				{@const busy = groupBusy[`${member.id}:${g.group}`]}
+				<button
+					type="button"
+					class="btn-secondary mt-3"
+					aria-pressed={held}
+					disabled={busy}
+					onclick={() => toggleGroup(member, g.group)}
+				>
+					{#if busy}<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />{/if}
+					{held ? `Remove ${g.label.toLowerCase()} role` : `Make ${g.label.toLowerCase()}`}
+				</button>
+			{/each}
+			<p class="mt-2 text-[13px] leading-relaxed text-stone-600">
+				Steward is the only role you can change here, and each change goes on the membership log
+				with your name. Member comes with the Offcoin level, and admin is granted in Authentik.
+			</p>
+
+			<!-- Tool access -->
+			{#if toolGroups.length > 0}
+				<h3 class="mt-6 text-[13.5px] font-semibold text-ecohubs-text">Tool access</h3>
+				<div class="mt-2 flex flex-wrap gap-1.5">
+					{#each toolGroups as g (g.group)}
+						{@const held = holdsGroup(member, g.group)}
+						{@const busy = groupBusy[`${member.id}:${g.group}`]}
+						<button
+							type="button"
+							aria-pressed={held}
+							disabled={busy}
+							onclick={() => toggleGroup(member, g.group)}
+							title={held ? `Remove ${g.label} access` : `Grant ${g.label} access`}
+							class="inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm transition-colors disabled:opacity-60
+								{held
+								? 'border-ecohubs-dark bg-ecohubs-dark text-white hover:border-ecohubs-deep hover:bg-ecohubs-deep'
+								: 'border-stone-300 bg-white text-stone-700 hover:border-ecohubs-dark'}"
+						>
+							{#if busy}
+								<Icon icon="tabler:loader-2" class="h-4 w-4 animate-spin" />
+							{:else if held}
+								<Icon icon="tabler:check" class="h-4 w-4" />
+							{/if}
+							{g.label}
+						</button>
+					{/each}
+				</div>
+				<p class="mt-2 text-[13px] text-stone-600">Select a tool to grant or remove it.</p>
+			{/if}
+		{/if}
+
+		<!-- Onboarding -->
+		<h3 class="mt-6 mb-2.5 text-[13.5px] font-semibold text-ecohubs-text">Onboarding</h3>
+		{#if member.pendingLogin}
+			<p class="text-sm text-stone-600">Starts when they first log in.</p>
+		{:else}
+			<OnboardingDetails
+				onboardingProgress={member.onboardingProgress}
+				introWatchedAt={member.introWatchedAt}
+			/>
+		{/if}
+		<a href="/org/onboarding" class="link mt-3 inline-block text-sm">Open the onboarding board</a>
+
+		<!-- Membership -->
+		<h3 class="mt-6 mb-2 text-[13.5px] font-semibold text-ecohubs-text">Membership</h3>
+		<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+			<dt class="text-stone-600">Status</dt>
+			<dd>{STATUS_META[statusOf(member)].label}</dd>
+			{#if member.pendingLogin}
+				<dt class="text-stone-600">Invite sent</dt>
+				<dd>{formatDate(member.inviteSentAt)}</dd>
+			{:else}
+				<dt class="text-stone-600">Last login</dt>
+				<dd>{formatDate(member.lastLogin)}</dd>
+				{#if member.onboardingStartedAt}
+					<dt class="text-stone-600">Onboarding started</dt>
+					<dd>{formatDate(member.onboardingStartedAt)}</dd>
+				{/if}
+				{#if member.onboardingCompletedAt}
+					<dt class="text-stone-600">Onboarding finished</dt>
+					<dd>{formatDate(member.onboardingCompletedAt)}</dd>
+				{/if}
+				<dt class="text-stone-600">Offcoin level</dt>
+				<dd>
+					{#if member.level === null}
+						<span class="text-stone-500">Not synced yet</span>
+					{:else}
+						<span class="font-mono">L{member.level}</span>
+					{/if}
+				</dd>
+				<dt class="text-stone-600">XP / ECO</dt>
+				<dd class="font-mono text-[13px]">{@render points(member)}</dd>
+				<dt class="text-stone-600">Wallet</dt>
+				<dd>
+					{#if member.walletAddress}
+						<span class="inline-flex items-center gap-1">
+							<span class="font-mono text-[13px]">{shortWallet(member.walletAddress)}</span>
+							<button
+								type="button"
+								class="flex h-8 w-8 items-center justify-center rounded-full text-stone-600 transition-colors hover:bg-ecohubs-ivory hover:text-ecohubs-dark"
+								onclick={() => copyWallet(member.walletAddress!, member.id)}
+								aria-label="Copy full wallet address"
+								title="Copy full address"
+							>
+								{#if copiedWalletId === member.id}
+									<Icon icon="tabler:check" class="h-4 w-4 text-ecohubs-primary" />
+								{:else}
+									<Icon icon="tabler:copy" class="h-4 w-4" />
+								{/if}
+							</button>
+						</span>
+					{:else}
+						<span class="text-stone-500">None linked</span>
+					{/if}
+				</dd>
+			{/if}
+		</dl>
+	</aside>
+{/if}

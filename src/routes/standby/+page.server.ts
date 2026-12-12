@@ -3,7 +3,7 @@ import type { PageServerLoad } from './$types';
 import { getReactivationStatus } from '$lib/server/membership-reactivation';
 import { getOpenCaseFor } from '$lib/server/membership-cases';
 
-// The gated shell a standby member sees instead of the desktop.
+// The page a standby member sees instead of the rest of ecohubsOS.
 //
 // Standby keeps `os.access` precisely so there is a route in to ask for
 // reactivation; without it there would be no way back short of email.

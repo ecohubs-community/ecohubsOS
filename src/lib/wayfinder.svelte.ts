@@ -5,8 +5,8 @@ import { WAYFINDER_VIDEOS, WELCOME_VIDEO_ID, findWayfinderVideo } from '$lib/way
 /**
  * Client-side view of the member's Wayfinder progress.
  *
- * The server is the source of truth; this mirrors it so the app, the dock and
- * the badge all update the instant a video finishes, with no reload.
+ * The server is the source of truth; this mirrors it so the Learn page, Home
+ * and the sidebar count all update the instant a video finishes, with no reload.
  */
 class WayfinderState {
 	/** videoId -> ISO timestamp, for videos this member has finished. */
@@ -17,7 +17,7 @@ class WayfinderState {
 
 	/**
 	 * Fetch progress once per session. Concurrent callers share the in-flight
-	 * request — the dock badge and the app both ask for this on open.
+	 * request: the layout and the Learn page both ask for this.
 	 */
 	async load(): Promise<void> {
 		if (this.loaded) return;
@@ -63,7 +63,7 @@ class WayfinderState {
 			if (!res.ok) return;
 			const data = await res.json();
 			this.watched = { ...this.watched, [videoId]: data.watchedAt };
-			// Keep the auth store in step so the dock pin and auto-open settle too.
+			// Keep the auth store's intro flag in step with the welcome video.
 			if (videoId === WELCOME_VIDEO_ID) auth.markIntroWatched(data.watchedAt);
 
 			// `reward` is set only when this request is what paid them, so the

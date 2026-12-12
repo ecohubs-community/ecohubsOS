@@ -50,16 +50,20 @@
 	});
 </script>
 
-<div class={`markdown-view ${className}`}>{@html html}</div>
+<div class={`markdown-view text-[15px] leading-relaxed text-stone-800 ${className}`}>
+	{@html html}
+</div>
 
 <style>
 	.markdown-view :global(h1),
 	.markdown-view :global(h2),
 	.markdown-view :global(h3),
 	.markdown-view :global(h4) {
-		font-weight: 600;
+		font-family: var(--font-serif);
+		font-weight: 500;
 		margin: 1em 0 0.4em;
 		line-height: 1.25;
+		color: var(--color-ecohubs-text);
 	}
 	.markdown-view :global(h1) {
 		font-size: 1.6em;
@@ -111,20 +115,26 @@
 		margin: 0;
 	}
 	.markdown-view :global(a) {
-		color: #a5b4fc;
+		color: var(--color-ecohubs-dark);
 		text-decoration: underline;
-		text-underline-offset: 2px;
+		text-decoration-color: color-mix(in srgb, var(--color-ecohubs-dark) 40%, transparent);
+		text-underline-offset: 3px;
+	}
+	.markdown-view :global(a:hover) {
+		text-decoration-color: var(--color-ecohubs-dark);
 	}
 	.markdown-view :global(code) {
-		background: rgba(255, 255, 255, 0.08);
+		background: var(--color-stone-100);
 		padding: 0.1em 0.35em;
 		border-radius: 4px;
-		font-size: 0.9em;
+		font-family: var(--font-mono);
+		font-size: 0.85em;
 	}
 	.markdown-view :global(pre) {
-		background: rgba(0, 0, 0, 0.4);
+		background: var(--color-stone-50);
+		border: 1px solid var(--color-stone-200);
 		padding: 0.8em 1em;
-		border-radius: 8px;
+		border-radius: 12px;
 		overflow-x: auto;
 	}
 	.markdown-view :global(pre code) {
@@ -132,10 +142,10 @@
 		padding: 0;
 	}
 	.markdown-view :global(blockquote) {
-		border-left: 3px solid rgba(255, 255, 255, 0.2);
+		border-left: 3px solid var(--color-stone-300);
 		padding-left: 1em;
 		margin: 0.8em 0;
-		color: rgba(255, 255, 255, 0.75);
+		color: var(--color-stone-600);
 	}
 	.markdown-view :global(table) {
 		border-collapse: collapse;
@@ -143,7 +153,23 @@
 	}
 	.markdown-view :global(th),
 	.markdown-view :global(td) {
-		border: 1px solid rgba(255, 255, 255, 0.15);
+		border: 1px solid var(--color-stone-200);
 		padding: 0.4em 0.7em;
+	}
+	.markdown-view :global(th) {
+		background: var(--color-stone-50);
+		font-weight: 600;
+		text-align: left;
+	}
+	.markdown-view :global(hr) {
+		border-color: var(--color-stone-200);
+		margin: 1.2em 0;
+	}
+	/* No stray gap above the first block or below the last one in a card. */
+	.markdown-view > :global(:first-child) {
+		margin-top: 0;
+	}
+	.markdown-view > :global(:last-child) {
+		margin-bottom: 0;
 	}
 </style>

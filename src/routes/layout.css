@@ -1,101 +1,100 @@
+/* Self-hosted fonts, the same families as ecohubs.community. Variable axes
+   where available, so one file per family instead of one per weight. */
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/fraunces/wght-italic.css';
+@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource/pridi/400.css';
+@import '@fontsource/pridi/500.css';
+@import '@fontsource/pridi/600.css';
+
 @import 'tailwindcss';
 @plugin '@tailwindcss/forms';
 @plugin '@tailwindcss/typography';
 
+/*
+ * Brand tokens, copied from ecohubs.community's theme.css so the two sites
+ * read as one family. What sets ecohubsOS apart is the layout (sidebar, top
+ * bar with the member's name and level), not a different palette.
+ */
 @theme {
-	/* ... existing palette ... */
-	--color-solar-900: #0f2e2e;
-	--color-gold-400: #fbbf24;
+	--font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+	--font-serif: 'Pridi', Georgia, serif;
+	--font-story: 'Fraunces Variable', 'Fraunces', Georgia, serif;
+	--font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace;
+
+	--color-ecohubs-base: #fbfbf9;
+	--color-ecohubs-ivory: #f5f2ea;
+	--color-ecohubs-text: #1c1917;
+	--color-ecohubs-primary: #059669;
+	--color-ecohubs-dark: #064e3b;
+	--color-ecohubs-deep: #0b2e24;
+	--color-ecohubs-accent: #d97706;
+	--color-ecohubs-light: #a7f3d0;
+	--color-ecohubs-muted: #6b7265;
 }
 
-/* Base resets */
-body {
-	@apply overflow-hidden font-sans text-white antialiased;
+@layer base {
+	html {
+		background-color: var(--color-ecohubs-base);
+	}
+
+	body {
+		@apply bg-ecohubs-base font-sans text-ecohubs-text antialiased;
+	}
+
+	button {
+		@apply cursor-pointer;
+	}
 }
 
-button {
-	@apply cursor-pointer;
+@layer components {
+	/* Small uppercase label above a heading or a group of links. */
+	.kicker {
+		@apply font-mono text-[11px] tracking-[0.18em] text-stone-600 uppercase;
+	}
+
+	/* A white card with the hairline border used everywhere. */
+	.card {
+		@apply rounded-2xl border border-stone-200/80 bg-white;
+	}
+
+	/* Fraunces italic, for the one warm word in a heading. */
+	.story {
+		@apply font-story font-normal text-ecohubs-dark italic;
+	}
+
+	.btn-primary {
+		@apply inline-flex items-center justify-center gap-2 rounded-full border border-ecohubs-dark bg-ecohubs-dark px-5 py-2.5 text-sm font-medium whitespace-nowrap text-white transition-colors hover:border-ecohubs-deep hover:bg-ecohubs-deep disabled:cursor-not-allowed disabled:opacity-50;
+	}
+
+	.btn-secondary {
+		@apply inline-flex items-center justify-center gap-2 rounded-full border border-stone-300 bg-transparent px-5 py-2.5 text-sm font-medium whitespace-nowrap text-stone-800 transition-colors hover:border-ecohubs-dark disabled:cursor-not-allowed disabled:opacity-50;
+	}
+
+	.btn-danger {
+		@apply inline-flex items-center justify-center gap-2 rounded-full border border-rose-200 bg-transparent px-5 py-2.5 text-sm font-medium whitespace-nowrap text-rose-800 transition-colors hover:border-rose-400 disabled:cursor-not-allowed disabled:opacity-50;
+	}
+
+	/* In-line text link. */
+	.link {
+		@apply border-b border-ecohubs-dark/40 pb-0.5 text-ecohubs-dark transition-colors hover:border-ecohubs-dark;
+	}
+
+	/* Text inputs, selects and textareas. */
+	.field {
+		@apply w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5 text-[15px] text-ecohubs-text placeholder:text-stone-400 focus:border-ecohubs-dark focus:ring-ecohubs-dark;
+	}
+
+	/* Rounded status label, e.g. "Standby" or "Admin". */
+	.tag {
+		@apply inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[10px] tracking-[0.12em] whitespace-nowrap uppercase;
+	}
 }
 
-/* --- DYNAMIC THEME CLASSES --- */
-
-/* 1. Light Glass (Default for Dark Backgrounds) */
-/* "Frosted White" look */
-.theme-light {
-	--bg-panel: rgba(255, 255, 255, 0.08);
-	--bg-panel-hover: rgba(255, 255, 255, 0.15);
-	--border-panel: rgba(255, 255, 255, 0.15);
-	--text-main: #f0fdf4; /* solar-50 */
-	--text-muted: rgba(255, 255, 255, 0.6);
-}
-
-/* 2. Dark Glass (For Bright Backgrounds) */
-/* "Smoked Black" look - ensures white text is readable on bright wallpapers */
-.theme-dark {
-	--bg-panel: rgba(15, 46, 46, 0.75); /* Deep Solar with opacity */
-	--bg-panel-hover: rgba(15, 46, 46, 0.9);
-	--border-panel: rgba(255, 255, 255, 0.1); /* Subtle white border remains */
-	--text-main: #ffffff;
-	--text-muted: rgba(255, 255, 255, 0.7);
-}
-
-/* Utility class to apply these vars */
-.glass-panel {
-	background-color: var(--bg-panel);
-	border: 1px solid var(--border-panel);
-	color: var(--text-main);
-	backdrop-filter: blur(12px);
-	transition: all 0.3s ease;
-}
-
-.glass-panel:hover {
-	background-color: var(--bg-panel-hover);
-}
-
-/* Safe Areas for Mobile */
+/* Safe areas for phones */
 .pb-safe {
 	padding-bottom: env(safe-area-inset-bottom);
 }
 .pt-safe {
 	padding-top: env(safe-area-inset-top);
-}
-.min-h-touch {
-	min-height: 44px;
-}
-.min-w-touch {
-	min-width: 44px;
-}
-
-/* --- Scrollbars ---
-   Slim, translucent, theme-neutral. Applies app-wide so any scrollable
-   surface (the onboarding wizard body, app windows, modals, etc) gets
-   a consistent look. Mobile / touch platforms keep their native
-   transient scrollbars — `overlay` / `auto` color-scheme behaviour is
-   left alone. */
-
-/* Firefox */
-* {
-	scrollbar-width: thin;
-	scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
-}
-
-/* WebKit / Chromium / Safari */
-*::-webkit-scrollbar {
-	width: 10px;
-	height: 10px;
-}
-*::-webkit-scrollbar-track {
-	background: transparent;
-}
-*::-webkit-scrollbar-thumb {
-	background-color: rgba(255, 255, 255, 0.18);
-	border: 2px solid transparent;
-	background-clip: padding-box;
-	border-radius: 9999px;
-}
-*::-webkit-scrollbar-thumb:hover {
-	background-color: rgba(255, 255, 255, 0.32);
-}
-*::-webkit-scrollbar-corner {
-	background: transparent;
 }

@@ -174,8 +174,10 @@ const authHandler: Handle = async ({ event, resolve }) => {
 		redirect(303, '/standby');
 	}
 
-	// Protect main desktop route - require authentication
-	if (event.url.pathname === '/' || event.url.pathname.startsWith('/app')) {
+	// Every page of the member area needs a signed-in member who has finished
+	// onboarding. Each former desktop app is now a page of its own, so this
+	// covers everything except the few routes that must work without that.
+	if (isMemberPage(event.url.pathname)) {
 		if (!event.locals.user) {
 			redirect(303, '/login');
 		}
@@ -216,6 +218,19 @@ const authHandler: Handle = async ({ event, resolve }) => {
 
 	return resolve(event);
 };
+
+/**
+ * Paths that are reachable before onboarding is finished, or that guard
+ * themselves: the API (every endpoint checks its own capability), sign-in,
+ * the onboarding wizard, the standby screen, and static files.
+ */
+const OPEN_PREFIXES = ['/api/', '/login', '/onboarding', '/standby', '/videos/', '/_app/'];
+const OPEN_FILES = ['/favicon.svg', '/robots.txt', '/logo-symbol.png'];
+
+function isMemberPage(pathname: string): boolean {
+	if (OPEN_FILES.includes(pathname)) return false;
+	return !OPEN_PREFIXES.some((p) => pathname === p.replace(/\/$/, '') || pathname.startsWith(p));
+}
 
 // Combine handlers: security headers first, then auth
 export const handle = sequence(securityHeaders, authHandler);

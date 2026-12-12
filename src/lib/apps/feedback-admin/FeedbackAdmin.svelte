@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { fade } from 'svelte/transition';
 	import Icon from '@iconify/svelte';
 	import { badges } from '$lib/badges.svelte';
 
@@ -19,6 +18,8 @@
 	let filter = $state<'unacknowledged' | 'all'>('unacknowledged');
 	let selectedId = $state<string | null>(null);
 	let acknowledging = $state(false);
+	// Separate from `error`: a failed acknowledge must not replace the inbox.
+	let ackError = $state<string | null>(null);
 
 	const selected = $derived(items.find((i) => i.id === selectedId) ?? null);
 	const visible = $derived(
@@ -34,8 +35,8 @@
 		try {
 			const res = await fetch('/api/admin/feedback');
 			if (!res.ok) {
-				if (res.status === 403) throw new Error('Access Denied: Admins only');
-				throw new Error('Failed to fetch feedback');
+				if (res.status === 403) throw new Error('Only admins can see the feedback inbox.');
+				throw new Error('Could not load feedback.');
 			}
 			const data = await res.json();
 			items = Array.isArray(data.feedback) ? data.feedback : [];
@@ -50,17 +51,20 @@
 	async function acknowledge(id: string) {
 		if (acknowledging) return;
 		acknowledging = true;
+		ackError = null;
 		try {
 			const res = await fetch(`/api/admin/feedback/${id}`, { method: 'PATCH' });
 			if (!res.ok) throw new Error('Failed to acknowledge');
 			const data = await res.json();
 			items = items.map((i) =>
-				i.id === id ? { ...i, acknowledgedAt: data.feedback?.acknowledgedAt ?? new Date().toISOString() } : i
+				i.id === id
+					? { ...i, acknowledgedAt: data.feedback?.acknowledgedAt ?? new Date().toISOString() }
+					: i
 			);
 			badges.refresh();
 		} catch (e) {
 			console.error(e);
-			error = e instanceof Error ? e.message : 'Failed to acknowledge';
+			ackError = e instanceof Error ? e.message : 'Could not acknowledge this.';
 		} finally {
 			acknowledging = false;
 		}
@@ -77,150 +81,130 @@
 	}
 </script>
 
-<div class="text-solar-50 relative flex h-full min-h-full flex-col overflow-hidden bg-solar-900/50">
-	{#if isLoading && items.length === 0}
-		<div class="text-solar-300 flex flex-1 items-center justify-center p-8">
-			<Icon icon="svg-spinners:90-ring-with-bg" class="mr-2 h-6 w-6" />
-			Loading feedback...
+{#if isLoading && items.length === 0}
+	<div class="flex items-center gap-2 py-10 text-stone-600">
+		<Icon icon="tabler:loader-2" class="h-5 w-5 animate-spin" />
+		Loading feedback...
+	</div>
+{:else if error}
+	<div
+		class="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+		role="alert"
+	>
+		<Icon icon="tabler:alert-triangle" class="h-5 w-5 shrink-0" />
+		{error}
+	</div>
+{:else if selected}
+	<div class="max-w-2xl">
+		<button type="button" onclick={() => (selectedId = null)} class="btn-secondary mb-5">
+			<Icon icon="tabler:arrow-left" class="h-4 w-4" /> Back to the inbox
+		</button>
+		<article class="card p-5 sm:p-6">
+			<div class="flex flex-wrap items-start justify-between gap-3">
+				<div class="min-w-0">
+					<h2 class="font-serif text-xl font-medium text-ecohubs-text">{selected.title}</h2>
+					<p class="mt-1 text-sm text-stone-600">
+						{selected.authorName} ·
+						<span class="text-stone-500">{formatDate(selected.createdAt)}</span>
+					</p>
+				</div>
+				{#if selected.acknowledgedAt}
+					<span class="tag bg-emerald-100 text-ecohubs-dark">Acknowledged</span>
+				{:else}
+					<span class="tag bg-amber-100 text-amber-900">New</span>
+				{/if}
+			</div>
+			<p class="mt-5 text-[15px] leading-relaxed whitespace-pre-wrap text-ecohubs-text">
+				{selected.message}
+			</p>
+			{#if ackError}
+				<p
+					class="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-800"
+					role="alert"
+				>
+					{ackError}
+				</p>
+			{/if}
+			{#if !selected.acknowledgedAt}
+				<button
+					type="button"
+					onclick={() => acknowledge(selected.id)}
+					disabled={acknowledging}
+					class="btn-primary mt-5"
+				>
+					<Icon icon="tabler:check" class="h-4 w-4" />
+					{acknowledging ? 'Acknowledging…' : 'Acknowledge'}
+				</button>
+			{/if}
+		</article>
+	</div>
+{:else}
+	<div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+		<div role="group" aria-label="Filter feedback" class="flex flex-wrap gap-1.5">
+			{#each [{ id: 'unacknowledged', label: 'New', count: unacknowledgedCount }, { id: 'all', label: 'All', count: items.length }] as f (f.id)}
+				{@const on = filter === f.id}
+				<button
+					type="button"
+					aria-pressed={on}
+					onclick={() => (filter = f.id as 'unacknowledged' | 'all')}
+					class="inline-flex min-h-10 items-center gap-2 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors
+						{on
+						? 'border-ecohubs-dark bg-ecohubs-dark text-white'
+						: 'border-stone-300 bg-white text-stone-800 hover:border-ecohubs-dark'}"
+				>
+					{f.label}
+					<span class="font-mono text-[11.5px] {on ? 'text-emerald-100' : 'text-stone-500'}"
+						>{f.count}</span
+					>
+				</button>
+			{/each}
 		</div>
-	{:else if error}
-		<div class="flex flex-1 items-center justify-center p-8 text-red-400">
-			<Icon icon="tabler:alert-triangle" class="mr-2 h-6 w-6" />
-			{error}
+		<button type="button" onclick={fetchFeedback} class="btn-secondary" disabled={isLoading}>
+			<Icon icon="tabler:refresh" class="h-4 w-4 {isLoading ? 'animate-spin' : ''}" />
+			Refresh
+		</button>
+	</div>
+
+	{#if visible.length === 0}
+		<div class="card px-6 py-10 text-center text-stone-600">
+			{filter === 'unacknowledged'
+				? 'Nothing new. Everything has been acknowledged.'
+				: 'No feedback yet.'}
 		</div>
 	{:else}
-		<div class="flex h-full flex-col" transition:fade>
-			<div class="shrink-0 p-6 pb-2">
-				<div class="flex items-center justify-between">
-					<h2 class="flex items-center gap-2 text-xl font-bold">
-						<Icon icon="tabler:message-2" class="text-solar-400 h-6 w-6" />
-						{#if selected}
-							Feedback Detail
-						{:else}
-							Member Feedback
-							<span
-								class="text-solar-400/60 ml-2 rounded-full border border-white/5 bg-solar-900/40 px-2 py-0.5 text-sm font-normal"
-							>
-								{unacknowledgedCount} new
-							</span>
-						{/if}
-					</h2>
-					{#if selected}
-						<button
-							onclick={() => (selectedId = null)}
-							class="text-solar-300 hover:text-solar-100 flex items-center gap-1 rounded px-3 py-1 text-sm transition-colors hover:bg-white/5"
-						>
-							<Icon icon="tabler:arrow-left" /> Back
-						</button>
-					{:else}
-						<button
-							onclick={fetchFeedback}
-							class="text-solar-300 hover:text-solar-100 flex items-center gap-1 rounded px-3 py-1 text-sm transition-colors hover:bg-white/5"
-							disabled={isLoading}
-						>
-							<Icon icon="tabler:refresh" class={isLoading ? 'animate-spin' : ''} />
-							Refresh
-						</button>
-					{/if}
-				</div>
-
-				{#if !selected}
-					<div class="mt-3 flex gap-2">
-						<button
-							onclick={() => (filter = 'unacknowledged')}
-							class="rounded-full px-3 py-1 text-xs font-medium transition-colors {filter ===
-							'unacknowledged'
-								? 'bg-indigo-500 text-white'
-								: 'bg-white/5 text-solar-300 hover:bg-white/10'}"
-						>
-							Unacknowledged
-						</button>
-						<button
-							onclick={() => (filter = 'all')}
-							class="rounded-full px-3 py-1 text-xs font-medium transition-colors {filter === 'all'
-								? 'bg-indigo-500 text-white'
-								: 'bg-white/5 text-solar-300 hover:bg-white/10'}"
-						>
-							All
-						</button>
-					</div>
-				{/if}
-			</div>
-
-			<div class="flex-1 overflow-auto p-6 pt-2">
-				{#if selected}
-					<div class="mx-auto max-w-2xl">
-						<div class="mb-4 flex items-center justify-between">
-							<div>
-								<div class="text-solar-100 text-lg font-semibold">{selected.title}</div>
-								<div class="text-solar-400/70 mt-1 text-sm">
-									{selected.authorName} · {formatDate(selected.createdAt)}
-								</div>
+		<ul class="card divide-y divide-stone-100 overflow-hidden">
+			{#each visible as item (item.id)}
+				<li>
+					<button
+						type="button"
+						onclick={() => {
+							ackError = null;
+							selectedId = item.id;
+						}}
+						class="group flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-stone-50 sm:px-5"
+					>
+						<div class="min-w-0 flex-1">
+							<div class="flex items-center gap-2.5">
+								{#if !item.acknowledgedAt}
+									<span class="h-2 w-2 shrink-0 rounded-full bg-ecohubs-accent" aria-hidden="true"
+									></span>
+									<span class="sr-only">New:</span>
+								{:else}
+									<Icon icon="tabler:check" class="h-3.5 w-3.5 shrink-0 text-stone-400" />
+								{/if}
+								<span class="truncate font-medium text-ecohubs-text">{item.title}</span>
 							</div>
-							{#if selected.acknowledgedAt}
-								<span
-									class="flex items-center gap-1 rounded-full border border-green-400/20 bg-green-400/10 px-3 py-1 text-xs font-medium text-green-400"
-								>
-									<Icon icon="tabler:check" /> Acknowledged
-								</span>
-							{/if}
+							<div class="mt-0.5 truncate text-[13px] text-stone-500">
+								{item.authorName} · {formatDate(item.createdAt)}
+							</div>
 						</div>
-						<div
-							class="text-solar-100 rounded-xl border border-white/10 bg-black/20 p-4 text-sm leading-relaxed whitespace-pre-wrap"
-						>
-							{selected.message}
-						</div>
-						{#if !selected.acknowledgedAt}
-							<button
-								onclick={() => acknowledge(selected.id)}
-								disabled={acknowledging}
-								class="mt-4 flex items-center gap-2 rounded-lg bg-indigo-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-600 disabled:opacity-50"
-							>
-								<Icon icon="tabler:check" />
-								{acknowledging ? 'Acknowledging…' : 'Acknowledge'}
-							</button>
-						{/if}
-					</div>
-				{:else if visible.length === 0}
-					<div class="text-solar-400/60 flex flex-1 items-center justify-center py-12 text-sm">
-						{filter === 'unacknowledged'
-							? 'No unacknowledged feedback. All caught up!'
-							: 'No feedback yet.'}
-					</div>
-				{:else}
-					<ul class="flex flex-col gap-2">
-						{#each visible as item (item.id)}
-							<li>
-								<button
-									onclick={() => (selectedId = item.id)}
-									class="group flex w-full items-center justify-between gap-3 rounded-lg border border-white/5 bg-black/20 px-4 py-3 text-left transition-colors hover:bg-white/5"
-								>
-									<div class="min-w-0 flex-1">
-										<div class="flex items-center gap-2">
-											{#if !item.acknowledgedAt}
-												<span class="h-2 w-2 shrink-0 rounded-full bg-indigo-400"></span>
-											{:else}
-												<Icon
-													icon="tabler:check"
-													class="text-solar-400/40 h-3.5 w-3.5 shrink-0"
-												/>
-											{/if}
-											<span class="text-solar-100 truncate font-medium">{item.title}</span>
-										</div>
-										<div class="text-solar-400/60 mt-0.5 truncate text-xs">
-											{item.authorName} · {formatDate(item.createdAt)}
-										</div>
-									</div>
-									<Icon
-										icon="tabler:chevron-right"
-										class="text-solar-400/40 h-4 w-4 shrink-0 group-hover:text-solar-300"
-									/>
-								</button>
-							</li>
-						{/each}
-					</ul>
-				{/if}
-			</div>
-		</div>
+						<Icon
+							icon="tabler:chevron-right"
+							class="h-4 w-4 shrink-0 text-stone-400 group-hover:text-ecohubs-dark"
+						/>
+					</button>
+				</li>
+			{/each}
+		</ul>
 	{/if}
-</div>
+{/if}

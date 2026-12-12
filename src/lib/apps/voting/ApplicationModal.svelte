@@ -78,135 +78,58 @@
 
 {#if open}
 	<div
-		class="modal-backdrop"
+		class="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/30 p-4"
 		use:portal
 		onclick={handleBackdrop}
 		onkeydown={handleKey}
 		role="dialog"
 		aria-modal="true"
-		aria-label="Full application"
+		aria-labelledby="application-modal-title"
 		tabindex="-1"
 	>
-		<div class="modal">
-			<div class="modal-header">
-				<div>
-					<h2>Full application</h2>
+		<div
+			class="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl border border-stone-200 bg-white"
+		>
+			<div class="flex items-start justify-between gap-4 border-b border-stone-200 px-6 py-4">
+				<div class="min-w-0">
+					<h2 id="application-modal-title" class="font-serif text-xl font-medium">
+						Full application
+					</h2>
 					{#if application}
-						<p class="sub">
+						<p class="mt-1 text-sm break-words text-stone-500">
 							{application.fullName} · {obscureEmail(application.email)} · Submitted {fmtDate(
 								application.submittedAt
 							)}
 						</p>
 					{/if}
 				</div>
-				<button type="button" class="close-btn" onclick={onClose} aria-label="Close">
+				<button
+					type="button"
+					class="-mr-2 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-stone-500 transition-colors hover:bg-stone-100 hover:text-ecohubs-text"
+					onclick={onClose}
+					aria-label="Close"
+				>
 					<Icon icon="tabler:x" class="h-4 w-4" />
 				</button>
 			</div>
 
-			<div class="modal-body">
+			<div class="overflow-y-auto px-6 py-5">
 				{#if loading}
-					<p class="hint">Loading application…</p>
+					<p class="text-sm text-stone-500">Loading application…</p>
 				{:else if error}
-					<div class="error">{error}</div>
+					<div
+						class="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+					>
+						{error}
+					</div>
 				{:else if application}
 					<ApplicationFields {formData} aiRecommendation={application.aiRecommendation} />
 				{/if}
 			</div>
 
-			<div class="modal-footer">
-				<button type="button" class="btn btn-ghost" onclick={onClose}>Close</button>
+			<div class="flex justify-end border-t border-stone-200 px-6 py-4">
+				<button type="button" class="btn-secondary" onclick={onClose}>Close</button>
 			</div>
 		</div>
 	</div>
 {/if}
-
-<style>
-	.modal-backdrop {
-		position: fixed;
-		inset: 0;
-		background: rgba(0, 0, 0, 0.55);
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		z-index: 9999;
-	}
-	.modal {
-		background: #1a1a1f;
-		border: 1px solid rgba(255, 255, 255, 0.12);
-		border-radius: 14px;
-		width: min(720px, 92vw);
-		display: flex;
-		flex-direction: column;
-		max-height: 90vh;
-		overflow: hidden;
-	}
-	.modal-header {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 1rem;
-		padding: 1rem 1.2rem;
-		border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-	}
-	.modal-header h2 {
-		margin: 0;
-		font-size: 1.05rem;
-		font-weight: 600;
-	}
-	.sub {
-		margin: 0.25rem 0 0;
-		font-size: 0.8rem;
-		color: rgba(255, 255, 255, 0.5);
-	}
-	.close-btn {
-		background: transparent;
-		border: none;
-		color: rgba(255, 255, 255, 0.5);
-		cursor: pointer;
-		padding: 0.3rem;
-		border-radius: 6px;
-	}
-	.close-btn:hover {
-		color: white;
-		background: rgba(255, 255, 255, 0.08);
-	}
-	.modal-body {
-		padding: 1.2rem;
-		overflow-y: auto;
-	}
-	.hint {
-		margin: 0;
-		color: rgba(255, 255, 255, 0.55);
-		font-size: 0.85rem;
-	}
-	.error {
-		padding: 0.6rem 0.8rem;
-		background: rgba(239, 68, 68, 0.12);
-		border: 1px solid rgba(239, 68, 68, 0.3);
-		border-radius: 8px;
-		color: #fca5a5;
-		font-size: 0.85rem;
-	}
-	.modal-footer {
-		display: flex;
-		justify-content: flex-end;
-		padding: 0.9rem 1.2rem;
-		border-top: 1px solid rgba(255, 255, 255, 0.08);
-	}
-	.btn {
-		border: none;
-		border-radius: 8px;
-		padding: 0.55rem 1.1rem;
-		font-weight: 500;
-		cursor: pointer;
-		font-size: 0.9rem;
-	}
-	.btn-ghost {
-		background: rgba(255, 255, 255, 0.06);
-		color: white;
-	}
-	.btn-ghost:hover {
-		background: rgba(255, 255, 255, 0.12);
-	}
-</style>
