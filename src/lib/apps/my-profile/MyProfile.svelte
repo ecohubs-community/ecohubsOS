@@ -19,7 +19,6 @@
 	let avatarUrl = $state<string | null>(null);
 	let avatarPreview = $state<string | null>(null);
 	let avatarBlob = $state<Blob | null>(null);
-	let showOnWebsite = $state(true);
 	let meetingSchedulingUrl = $state('');
 
 	// Read-only derived from auth store
@@ -44,7 +43,6 @@
 			location = data.location ?? '';
 			contribution = data.contribution ?? '';
 			avatarUrl = data.avatar;
-			showOnWebsite = data.showOnWebsite ?? true;
 			meetingSchedulingUrl = data.meetingSchedulingUrl ?? '';
 		} catch {
 			error = 'Failed to load profile data';
@@ -163,7 +161,6 @@
 					languages,
 					location,
 					contribution,
-					showOnWebsite,
 					// Only persisted server-side for stewards/admins.
 					...(isStewardOrAdmin ? { meetingSchedulingUrl } : {})
 				})
@@ -183,7 +180,6 @@
 					languages: languages || null,
 					location: location || null,
 					contribution: contribution || null,
-					showOnWebsite,
 					...(isStewardOrAdmin ? { meetingSchedulingUrl: meetingSchedulingUrl || null } : {})
 				});
 			}
@@ -385,26 +381,6 @@
 				rows={3}
 				class="field resize-y"
 			></textarea>
-		</section>
-
-		<section class="card p-5">
-			<label class="flex cursor-pointer items-start gap-3">
-				<input
-					type="checkbox"
-					bind:checked={showOnWebsite}
-					class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-stone-300 text-ecohubs-dark focus:ring-ecohubs-dark"
-				/>
-				<div>
-					<span class="text-sm font-medium text-stone-800">
-						Show my profile on the EcoHubs website as a project contributor
-					</span>
-					<p class="mt-1 text-[13px] leading-relaxed text-stone-500">
-						The website then shows your photo, display name, bio, languages, location and
-						contribution. If you leave this off, it shows only your display name, XP and ECO
-						balance.
-					</p>
-				</div>
-			</label>
 		</section>
 
 		<!-- Buddy-call scheduling URL (stewards & admins only) -->

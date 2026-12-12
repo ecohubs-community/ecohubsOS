@@ -1,6 +1,6 @@
 import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { requireCapability } from '$lib/server/membership';
+import { requireAdmin } from '$lib/server/authz';
 import { dismissQueuedEmail, sendQueuedEmail } from '$lib/server/member-email-queue';
 
 // POST /api/member-emails/[id] — send or dismiss a draft.
@@ -9,7 +9,8 @@ import { dismissQueuedEmail, sendQueuedEmail } from '$lib/server/member-email-qu
 // `subject` and `body` let a steward reword before sending, which is the point:
 // the system drafts, a person decides what actually goes.
 export const POST: RequestHandler = async ({ params, request, locals }) => {
-	requireCapability('onboarding.manage', locals);
+	// Admins only: these carry suspension notices and reactivation outcomes.
+	requireAdmin(locals);
 	if (!params.id) error(400, 'Draft ID required');
 
 	let body: { action?: string; subject?: string; body?: string; reason?: string };

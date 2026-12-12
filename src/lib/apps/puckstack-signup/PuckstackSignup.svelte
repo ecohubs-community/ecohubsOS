@@ -98,8 +98,6 @@
 				workspaceUrl = data.workspaceUrl;
 				markSubStepCompletedById('puckstack-signup');
 				status = 'idle';
-				errorMessage =
-					"You're a member but we couldn't auto-detect your Puckstack User ID. Please copy it manually from your Puckstack profile.";
 			} else if (data.joinUrl) {
 				// Invitation was re-issued (e.g. previous one expired). Server
 				// has already persisted the new token; we just update the
@@ -107,7 +105,7 @@
 				joinUrl = data.joinUrl;
 				status = 'pending-return';
 				errorMessage =
-					'Your previous invitation link expired — we issued a fresh one. Please open it and accept the invitation.';
+					'Your previous invitation link expired, so we made a new one. Open it and accept the invitation.';
 			} else {
 				errorMessage =
 					"We couldn't find your Puckstack account yet. Please complete signup in the other tab and try again.";

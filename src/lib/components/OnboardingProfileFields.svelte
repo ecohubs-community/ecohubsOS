@@ -26,7 +26,6 @@
 	let avatarUrl = $state<string | null>(null);
 	let avatarPreview = $state<string | null>(null);
 	let avatarBlob = $state<Blob | null>(null);
-	let showOnWebsite = $state(true);
 
 	let userName = $derived(auth.user?.name ?? '');
 	let fileInput = $state<HTMLInputElement>(undefined!);
@@ -45,7 +44,6 @@
 			location = profile.location || prefill.location || '';
 			contribution = profile.contribution || prefill.contribution || '';
 			avatarUrl = profile.avatar ?? null;
-			showOnWebsite = profile.showOnWebsite ?? true;
 		} catch {
 			error = 'Failed to load profile data';
 		} finally {
@@ -148,7 +146,7 @@
 			const res = await fetch('/api/profile', {
 				method: 'PATCH',
 				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ displayName, bio, location, contribution, showOnWebsite })
+				body: JSON.stringify({ displayName, bio, location, contribution })
 			});
 			if (!res.ok) {
 				const data = await res.json().catch(() => ({}));
@@ -160,8 +158,7 @@
 					displayName: displayName || null,
 					bio: bio || null,
 					location: location || null,
-					contribution: contribution || null,
-					showOnWebsite
+					contribution: contribution || null
 				});
 			}
 			onSaved();
@@ -298,25 +295,6 @@
 						class="field resize-y"
 					></textarea>
 				</div>
-
-				<label
-					class="flex cursor-pointer items-start gap-3 rounded-2xl border border-stone-200 bg-stone-50 p-4"
-				>
-					<input
-						type="checkbox"
-						bind:checked={showOnWebsite}
-						class="mt-0.5 h-4 w-4 shrink-0 rounded border-stone-300 text-ecohubs-dark focus:ring-ecohubs-dark"
-					/>
-					<span>
-						<span class="block text-sm font-medium text-ecohubs-text">
-							Show my profile on the EcoHubs website as a project contributor
-						</span>
-						<span class="mt-1 block text-[13px] leading-snug text-stone-600">
-							Shows your photo, name, bio, location and contribution publicly. If unchecked, only
-							your name and Offcoin XP / ECO balance are shown.
-						</span>
-					</span>
-				</label>
 			</div>
 		</div>
 

@@ -70,6 +70,11 @@
 	);
 
 	async function loadDrafts() {
+		// Drafted emails are for admins; the API refuses everyone else.
+		if (!auth.isAdmin) {
+			draftsLoaded = true;
+			return;
+		}
 		try {
 			const res = await fetch('/api/member-emails');
 			if (res.ok) {
@@ -170,7 +175,7 @@
 
 	$effect(() => {
 		const id = emailParam;
-		if (!id || !draftsLoaded) return;
+		if (!id || !draftsLoaded || !auth.isAdmin) return;
 		untrack(() => {
 			if (selectedDraft?.id === id) return;
 			const draft = drafts.find((d) => d.id === id);
