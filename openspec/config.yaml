@@ -1,0 +1,19 @@
+schema: spec-driven
+
+# Shown to the AI when it writes change artifacts.
+context: |
+  ecohubsOS: SvelteKit 2 + Svelte 5 runes, TypeScript, Tailwind 4 (brand tokens in
+  src/routes/layout.css), Drizzle ORM on better-sqlite3, better-auth with Authentik OIDC.
+  Members are often not tech-savvy: everyday words, one obvious next step per screen.
+  Policy numbers live once in the isomorphic src/lib/policy.ts; server and client both read it.
+  Migrations are hand-written SQL in drizzle/NNNN_*.sql.
+  Tests: vitest. `*.svelte.spec.ts` runs in real Chromium (vitest-browser-svelte),
+  other `*.spec.ts` in node; DB specs use createTestDb() from src/lib/server/test/fixture.ts.
+  Verify with `pnpm check` and `pnpm test:unit -- --run`.
+  Older design notes live in specs/*.md; OpenSpec capability specs live in openspec/specs/.
+
+rules:
+  proposal:
+    - List what the source design shows but this change leaves out, and why.
+  tasks:
+    - Every task group names the tests it owes.
