@@ -129,9 +129,16 @@ export const user = sqliteTable('user', {
 	// HTTP call per member on every page load.
 	puckstackActivitySyncedAt: integer('puckstack_activity_synced_at', { mode: 'timestamp' }),
 
-	// --- Offcoin snapshot ----------------------------------------------------
-	// Cached so a gate never depends on a live Offcoin call. An outage must not
-	// silently demote the community, so reads fall back to these values.
+	// --- Ledger totals -------------------------------------------------------
+	// Cached sums of this member's `ledger_entries`, written in the same
+	// transaction as every ledger row ($lib/server/ledger.ts). Level is
+	// computed from `xp` and never stored.
+	eco: integer('eco').notNull().default(0),
+	xp: integer('xp').notNull().default(0),
+
+	// --- Offcoin snapshot (legacy) -------------------------------------------
+	// Read only by scripts/import-offcoin.ts. Nothing else reads or writes
+	// these; they are dropped one release after the Offcoin code is removed.
 	offcoinMemberId: text('offcoin_member_id'),
 	offcoinXp: integer('offcoin_xp'),
 	offcoinEco: integer('offcoin_eco'),
@@ -192,6 +199,60 @@ export const wayfinderWatches = sqliteTable(
 			table.userId,
 			table.videoId
 		)
+	})
+);
+
+export const LEDGER_KINDS = [
+	'task_reward',
+	'task_penalty',
+	'group_bonus',
+	'grant',
+	'video',
+	'boost',
+	'boost_payout',
+	'boost_refund',
+	'thanks',
+	'import',
+	'adjustment'
+] as const;
+export type LedgerKind = (typeof LEDGER_KINDS)[number];
+
+// Every ECO and XP change, append-only. See $lib/server/ledger.ts.
+//
+// `source_type` / `source_id` name the event that caused the change — the
+// grant row, the watch row, the exit's membership event, the Offcoin
+// transaction — never just the thing it was about. The unique index then
+// makes a repeated event a true duplicate, so a payout cannot land twice.
+export const ledgerEntries = sqliteTable(
+	'ledger_entries',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		/** Signed. */
+		eco: integer('eco').notNull().default(0),
+		/** Signed. */
+		xp: integer('xp').notNull().default(0),
+		kind: text('kind', { enum: LEDGER_KINDS }).notNull(),
+		sourceType: text('source_type').notNull(),
+		sourceId: text('source_id').notNull(),
+		actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
+		reason: text('reason'),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => ({
+		sourceUnique: uniqueIndex('ledger_entries_source_unique').on(
+			table.kind,
+			table.sourceType,
+			table.sourceId,
+			table.userId
+		),
+		userCreated: index('ledger_entries_user_created').on(table.userId, table.createdAt)
 	})
 );
 

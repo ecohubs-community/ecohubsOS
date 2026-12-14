@@ -41,7 +41,8 @@ export const FIXTURE_TABLES = [
 	'member_emails',
 	'reward_grants',
 	'wayfinder_watches',
-	'contact_requests'
+	'contact_requests',
+	'ledger_entries'
 ] as const;
 
 const DDL = `
@@ -101,6 +102,8 @@ CREATE TABLE user (
   last_participation_at INTEGER,
   last_participation_source TEXT,
   puckstack_activity_synced_at INTEGER,
+  eco INTEGER NOT NULL DEFAULT 0,
+  xp INTEGER NOT NULL DEFAULT 0,
   offcoin_member_id TEXT,
   offcoin_xp INTEGER,
   offcoin_eco INTEGER,
@@ -288,6 +291,23 @@ CREATE INDEX contact_requests_requester_created ON contact_requests (requester_i
 -- relies on it under concurrent sends, so the fixture must carry it.
 CREATE UNIQUE INDEX contact_requests_open_unique
   ON contact_requests (requester_id, receiver_id) WHERE status = 'open';
+
+CREATE TABLE ledger_entries (
+  id TEXT PRIMARY KEY NOT NULL,
+  user_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  eco INTEGER NOT NULL DEFAULT 0,
+  xp INTEGER NOT NULL DEFAULT 0,
+  kind TEXT NOT NULL,
+  source_type TEXT NOT NULL,
+  source_id TEXT NOT NULL,
+  actor_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+  reason TEXT,
+  created_at INTEGER NOT NULL
+);
+-- The ledger's idempotency lives in this index, so the fixture must carry it.
+CREATE UNIQUE INDEX ledger_entries_source_unique
+  ON ledger_entries (kind, source_type, source_id, user_id);
+CREATE INDEX ledger_entries_user_created ON ledger_entries (user_id, created_at);
 `;
 
 export type TestDb = ReturnType<typeof createTestDb>['db'];
@@ -303,8 +323,9 @@ export function createTestDb() {
 let seq = 0;
 
 /**
- * Insert a member. Defaults are an ordinary active member with an Offcoin
- * link, since that is the starting point for most of what is under test.
+ * Insert a member. Defaults are an ordinary active member with a Puckstack id
+ * and no points. Pass `eco` / `xp` to start them with a cached balance — the
+ * fixture writes no ledger rows for it, so assert on deltas.
  */
 export async function seedUser(
 	db: TestDb,
