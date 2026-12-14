@@ -15,7 +15,11 @@ const { db, client } = createTestDb();
 vi.mock('$lib/server/db', () => ({ db }));
 vi.mock('$env/dynamic/private', () => ({ env: {} }));
 
-const email = vi.hoisted(() => ({ sendEmail: vi.fn(async () => ({ messageId: 'm' })) }));
+const email = vi.hoisted(() => ({
+	sendEmail: vi.fn<(options: Record<string, unknown>) => Promise<{ messageId: string }>>(
+		async () => ({ messageId: 'm' })
+	)
+}));
 vi.mock('$lib/email', () => email);
 
 const service = await import('./contact-requests');
@@ -35,7 +39,7 @@ function locals(u: typeof schema.user.$inferSelect) {
 }
 
 async function call<T>(
-	handler: (e: never) => Promise<Response>,
+	handler: (e: never) => Response | Promise<Response>,
 	u: typeof schema.user.$inferSelect,
 	body: unknown,
 	params: Record<string, string> = {}

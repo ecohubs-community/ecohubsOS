@@ -51,7 +51,7 @@
 		{#each shown as m (m.id)}
 			<li>
 				<a
-					href={resolve('/members/[id]', { id: m.id })}
+					href={resolve('/(app)/members/[id]', { id: m.id })}
 					class="card flex h-full flex-col gap-2.5 p-[18px] transition-colors hover:border-ecohubs-primary/50"
 				>
 					<span class="flex items-center gap-3">

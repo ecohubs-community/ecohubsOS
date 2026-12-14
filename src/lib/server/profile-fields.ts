@@ -293,7 +293,7 @@ export const PROFILE_FIELDS: Record<string, FieldSpec> = {
 export function buildProfileUpdate(
 	body: unknown,
 	ctx: FieldContext
-): Partial<Record<Column, StoredValue>> {
+): Partial<typeof user.$inferInsert> {
 	if (!body || typeof body !== 'object' || Array.isArray(body)) {
 		throw new FieldError('Send the fields to update as a JSON object.');
 	}
@@ -305,5 +305,7 @@ export function buildProfileUpdate(
 		updates[spec.column] = spec.validate(value, ctx);
 	}
 	if (Object.keys(updates).length === 0) throw new FieldError('No valid fields to update.');
-	return updates;
+	// Every column in the table is nullable text, except contactMode (its
+	// validator never returns null) and showOnWebsite (a boolean).
+	return updates as Partial<typeof user.$inferInsert>;
 }
