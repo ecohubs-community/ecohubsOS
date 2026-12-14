@@ -3,88 +3,78 @@ import type { RequestHandler } from './$types';
 import { db } from '$lib/server/db';
 import { user } from '$lib/server/db/schema';
 import { eq } from 'drizzle-orm';
-import { createHash } from 'crypto';
-import { writeFile, unlink, mkdir } from 'fs/promises';
-import { join } from 'path';
-import { existsSync } from 'fs';
+import { randomBytes } from 'crypto';
+import * as storage from '$lib/server/storage';
+import { checkImage } from '$lib/server/image-check';
+import { AVATAR_POLICY, AVATAR_URL_PREFIX, avatarKey, avatarKeyFromUrl } from '$lib/server/avatars';
+import { apiLogger } from '$lib/server/logger';
 
-const AVATAR_DIR = join(process.cwd(), 'data', 'avatars');
-const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2MB
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+const log = apiLogger.child({ route: 'profile/avatar' });
 
-function getAvatarPath(filename: string): string {
-	return join(AVATAR_DIR, filename);
+async function currentKey(userId: string): Promise<string | null> {
+	const row = await db.query.user.findFirst({
+		where: eq(user.id, userId),
+		columns: { avatar: true }
+	});
+	return avatarKeyFromUrl(row?.avatar);
 }
 
-function generateFilename(userId: string): string {
-	const hash = createHash('sha256')
-		.update(userId + Date.now().toString())
-		.digest('hex')
-		.slice(0, 16);
-	return `${hash}.webp`;
+/** Best effort: an orphaned object costs a few KB, a failed request costs more. */
+async function deleteQuietly(key: string | null) {
+	if (!key) return;
+	try {
+		await storage.delete(key);
+	} catch (err) {
+		log.warn({ err, key }, 'Could not delete avatar object');
+	}
 }
 
 export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!locals.user) {
 		error(401, 'Unauthorized');
 	}
+	const userId = locals.user.id;
 
-	const formData = await request.formData();
-	const file = formData.get('avatar');
+	// A body that isn't multipart makes formData() throw; that's the caller's
+	// mistake, not ours.
+	const formData = await request.formData().catch(() => null);
+	const file = formData?.get('avatar');
 
 	if (!file || !(file instanceof File)) {
 		error(400, 'No avatar file provided');
 	}
 
-	if (!ALLOWED_TYPES.includes(file.type)) {
-		error(400, 'Invalid file type. Allowed: JPEG, PNG, WebP');
+	// The declared type and name are the browser's word; only the bytes count.
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	const checked = checkImage(bytes, AVATAR_POLICY);
+	if (!checked.ok) {
+		error(400, checked.message);
 	}
 
-	if (file.size > MAX_FILE_SIZE) {
-		error(400, 'File too large. Maximum size is 2MB');
-	}
-
+	const filename = `${randomBytes(8).toString('hex')}.${checked.extension}`;
+	const newKey = avatarKey(filename);
+	let stored = false;
 	try {
-		// Ensure avatar directory exists
-		if (!existsSync(AVATAR_DIR)) {
-			await mkdir(AVATAR_DIR, { recursive: true });
-		}
+		const oldKey = await currentKey(userId);
 
-		// Delete old avatar if exists
-		const dbUser = await db.query.user.findFirst({
-			where: eq(user.id, locals.user.id)
-		});
+		// Store first, point the member at it, and only then drop the old one:
+		// a failure anywhere before the last step leaves the old avatar working.
+		await storage.put(newKey, bytes, checked.contentType);
+		stored = true;
 
-		if (dbUser?.avatar) {
-			const oldFilename = dbUser.avatar.split('/').pop();
-			if (oldFilename) {
-				const oldPath = getAvatarPath(oldFilename);
-				try {
-					await unlink(oldPath);
-				} catch {
-					// Old file may not exist
-				}
-			}
-		}
-
-		// Save new avatar
-		const filename = generateFilename(locals.user.id);
-		const buffer = Buffer.from(await file.arrayBuffer());
-		await writeFile(getAvatarPath(filename), buffer);
-
-		// Update DB with serving path
-		const avatarUrl = `/api/profile/avatar/${filename}`;
+		const avatarUrl = `${AVATAR_URL_PREFIX}${filename}`;
 		await db
 			.update(user)
 			.set({ avatar: avatarUrl, updatedAt: new Date() })
-			.where(eq(user.id, locals.user.id));
+			.where(eq(user.id, userId));
+
+		await deleteQuietly(oldKey);
 
 		return json({ success: true, avatarUrl });
 	} catch (err) {
-		console.error('Error uploading avatar:', err);
-		if (err && typeof err === 'object' && 'status' in err) {
-			throw err;
-		}
+		log.error({ err, userId }, 'Error uploading avatar');
+		// Stored but never pointed at: nobody can reach it, so don't keep it.
+		if (stored) await deleteQuietly(newKey);
 		error(500, 'Failed to upload avatar');
 	}
 };
@@ -93,31 +83,18 @@ export const DELETE: RequestHandler = async ({ locals }) => {
 	if (!locals.user) {
 		error(401, 'Unauthorized');
 	}
+	const userId = locals.user.id;
 
 	try {
-		const dbUser = await db.query.user.findFirst({
-			where: eq(user.id, locals.user.id)
-		});
+		const oldKey = await currentKey(userId);
 
-		if (dbUser?.avatar) {
-			const filename = dbUser.avatar.split('/').pop();
-			if (filename) {
-				try {
-					await unlink(getAvatarPath(filename));
-				} catch {
-					// File may not exist
-				}
-			}
-		}
+		await db.update(user).set({ avatar: null, updatedAt: new Date() }).where(eq(user.id, userId));
 
-		await db
-			.update(user)
-			.set({ avatar: null, updatedAt: new Date() })
-			.where(eq(user.id, locals.user.id));
+		await deleteQuietly(oldKey);
 
 		return json({ success: true });
 	} catch (err) {
-		console.error('Error deleting avatar:', err);
+		log.error({ err, userId }, 'Error deleting avatar');
 		error(500, 'Failed to delete avatar');
 	}
 };
