@@ -29,11 +29,14 @@
 		initial,
 		accountEmail,
 		sharing,
+		savedMode,
 		ownId
 	}: {
 		initial: ContactForm;
 		accountEmail: string;
 		sharing: SharingRow[];
+		/** The setting as last saved, which is what members see now. */
+		savedMode: ContactMode;
 		ownId: string;
 	} = $props();
 
@@ -230,6 +233,12 @@
 			your details from them again, and they aren’t told. New requests show up on Home, under
 			Waiting on you.
 		</p>
+		{#if savedMode === 'nobody' && sharing.length > 0}
+			<p class="mt-3 text-[14px] leading-normal text-stone-600">
+				Your setting is Nobody, so they don’t see your details right now either. They will again if
+				you choose Members who ask first.
+			</p>
+		{/if}
 		{#if stopProblem}
 			<p role="alert" class="mt-3 text-[13.5px] text-rose-800">{stopProblem}</p>
 		{/if}

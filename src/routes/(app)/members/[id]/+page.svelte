@@ -85,7 +85,7 @@
 		{#if p.contribution || p.tags.length}
 			<section class="card p-6">
 				<h2 class="mb-2.5 font-serif text-xl font-medium">
-					What {p.first} would like to contribute
+					{p.contribution ? `What ${p.first} would like to contribute` : 'Areas of experience'}
 				</h2>
 				{#if p.contribution}
 					<p class="text-[15.5px] leading-relaxed whitespace-pre-line text-stone-800">
@@ -93,7 +93,9 @@
 					</p>
 				{/if}
 				{#if p.tags.length}
-					<p class="kicker mt-[18px] mb-2">Areas of experience</p>
+					{#if p.contribution}
+						<p class="kicker mt-[18px] mb-2">Areas of experience</p>
+					{/if}
 					<ul class="flex flex-wrap gap-1.5">
 						{#each p.tags as tag (tag)}
 							<li class="rounded-full bg-ecohubs-ivory px-3 py-1 text-[13px] text-stone-700">
@@ -180,22 +182,22 @@
 				class="rounded-2xl border border-stone-200/80 bg-ecohubs-ivory px-6 py-5"
 			>
 				<p class="kicker">In EcoHubs</p>
-				<dl class="mt-3.5 grid grid-cols-3 gap-2.5">
+				<dl class="mt-3.5 flex flex-wrap gap-x-7 gap-y-2.5">
 					<div>
 						<dt class="text-[12.5px] text-stone-600">Level</dt>
-						<dd class="mt-0.5 font-serif text-[26px] leading-tight font-medium">
+						<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
 							{data.points.level}
 						</dd>
 					</div>
 					<div>
 						<dt class="text-[12.5px] text-stone-600">XP</dt>
-						<dd class="mt-0.5 font-serif text-[26px] leading-tight font-medium">
+						<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
 							{data.points.xp.toLocaleString('en-US')}
 						</dd>
 					</div>
 					<div>
 						<dt class="text-[12.5px] text-stone-600">ECO</dt>
-						<dd class="mt-0.5 font-serif text-[26px] leading-tight font-medium">
+						<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
 							{data.points.eco.toLocaleString('en-US')}
 						</dd>
 					</div>

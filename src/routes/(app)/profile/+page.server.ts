@@ -104,6 +104,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			avatar: s.member.avatar,
 			since: s.acceptedAt ? formatDay(s.acceptedAt) : null
 		})),
-		openRequests: openRequestCount(me.id)
+		// Home only lists requests while the setting is 'Members who ask first'.
+		openRequests: contactMode === 'request' ? openRequestCount(me.id) : 0
 	};
 };

@@ -42,9 +42,9 @@
 		<div class="flex min-w-0 flex-col gap-0.5">
 			<p class="text-[16.5px] leading-snug font-semibold">{item.title}</p>
 			<p class="text-sm text-stone-600">
-				{#if contact.requester.meta}{contact.requester.meta} ·
-				{/if}<a href={resolve('/(app)/members/[id]', { id: contact.requester.id })} class="link"
-					>See {first}’s profile</a
+				{#if contact.requester.meta}{`${contact.requester.meta} · `}{/if}<a
+					href={resolve('/(app)/members/[id]', { id: contact.requester.id })}
+					class="link">See {first}’s profile</a
 				>
 			</p>
 		</div>

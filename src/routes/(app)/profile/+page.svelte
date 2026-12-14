@@ -127,6 +127,7 @@
 							initial={data.contact}
 							accountEmail={data.accountEmail}
 							sharing={data.sharing}
+							savedMode={data.contact.mode}
 							ownId={data.ownId}
 						/>
 					{/if}
