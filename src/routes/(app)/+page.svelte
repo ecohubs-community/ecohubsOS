@@ -6,10 +6,12 @@
 	import { offcoin } from '$lib/offcoin.svelte';
 	import { PUCKSTACK_URL } from '$lib/nav';
 	import TodoList from '$lib/components/home/TodoList.svelte';
+	import { formatDay } from '$lib/members';
 	import {
 		voteTodos,
 		learnTodo,
 		profileTodo,
+		contactTodos,
 		sortTodos,
 		daysAgo,
 		type ProposalSummary
@@ -42,10 +44,17 @@
 	const todos = $derived(
 		sortTodos([
 			...(canVote ? voteTodos(proposals) : []),
+			...contactTodos(data.contactRequests, data.contactMode, formatDay),
 			...learnTodo(nextVideo),
 			...(auth.user ? profileTodo({ avatar: auth.user.avatar, bio: auth.user.bio }) : [])
 		])
 	);
+
+	const CONTACT_SUMMARY = {
+		nobody: 'Not shared',
+		request: 'On request',
+		all: 'All members'
+	} as const;
 
 	const RESULT_LABEL: Record<string, string> = {
 		approved: 'Approved',
@@ -152,6 +161,12 @@
 						<dd class="font-mono text-[13px]">
 							{offcoin.xp.toLocaleString()} · {offcoin.eco.toLocaleString()}
 						</dd>
+					</div>
+				{/if}
+				{#if data.contactMode}
+					<div class="flex justify-between gap-4">
+						<dt class="text-stone-600">Contact</dt>
+						<dd class="font-medium">{CONTACT_SUMMARY[data.contactMode]}</dd>
 					</div>
 				{/if}
 				<div class="flex justify-between gap-4">
