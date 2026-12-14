@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import { auth } from '$lib/auth.svelte';
 	import Avatar from '$lib/components/members/Avatar.svelte';
+	import { scaleImage, uploadName } from '$lib/utils/scale-image';
 
 	let { avatar, initials }: { avatar: string | null; initials: string } = $props();
 
@@ -11,34 +12,6 @@
 	let fileInput = $state<HTMLInputElement>();
 	let busy = $state(false);
 	let problem = $state<string | null>(null);
-
-	/** Scale to at most `maxSize` px on the long side and re-encode as WebP. */
-	function scaleImage(file: File, maxSize: number): Promise<Blob> {
-		return new Promise((resolve, reject) => {
-			const img = new Image();
-			const objectUrl = URL.createObjectURL(file);
-			img.onload = () => {
-				URL.revokeObjectURL(objectUrl);
-				const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
-				const canvas = document.createElement('canvas');
-				canvas.width = Math.round(img.width * scale);
-				canvas.height = Math.round(img.height * scale);
-				const ctx = canvas.getContext('2d');
-				if (!ctx) return reject(new Error('Canvas not supported'));
-				ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-				canvas.toBlob(
-					(blob) => (blob ? resolve(blob) : reject(new Error('Encoding failed'))),
-					'image/webp',
-					0.85
-				);
-			};
-			img.onerror = () => {
-				URL.revokeObjectURL(objectUrl);
-				reject(new Error('Not an image'));
-			};
-			img.src = objectUrl;
-		});
-	}
 
 	function setStoreAvatar(url: string | null) {
 		if (auth.user) auth.setUser({ ...auth.user, avatar: url });
@@ -62,7 +35,7 @@
 				return;
 			}
 			const body = new FormData();
-			body.append('avatar', blob, 'avatar.webp');
+			body.append('avatar', blob, uploadName(blob));
 			const res = await fetch('/api/profile/avatar', { method: 'POST', body });
 			if (!res.ok) {
 				const data = await res.json().catch(() => ({}));
