@@ -176,21 +176,20 @@ export const wayfinderWatches = sqliteTable(
 		// makes the row itself the claim ticket, and these two timestamps split
 		// that claim into its two halves:
 		//
-		//   rewardClaimedAt — taken *before* Offcoin is called, by an update
-		//     conditional on it still being null. Whoever wins that update owns
-		//     the payout; everyone else sees the row already claimed and stops.
-		//     This is what stops a double-click, two tabs, or a retried request
-		//     from paying twice.
-		//   rewardedAt — set *after* both Offcoin writes land. A row that is
-		//     claimed but not rewarded is a payout that died in flight; the
-		//     claim is released again when nothing reached Offcoin, and kept
-		//     when something did, so a half-landed grant is never repeated.
+		//   rewardClaimedAt — taken by an update conditional on it still being
+		//     null. Whoever wins that update owns the payout; everyone else sees
+		//     the row already claimed and stops. This is what stops a
+		//     double-click, two tabs, or a retried request from paying twice.
+		//   rewardedAt — set in the same transaction as the claim and the
+		//     ledger entry, so a payout either lands whole or not at all. A row
+		//     claimed but not rewarded can only be left over from the Offcoin
+		//     era, when the payout was two remote calls.
 		rewardClaimedAt: integer('reward_claimed_at', { mode: 'timestamp' }),
 		rewardedAt: integer('rewarded_at', { mode: 'timestamp' }),
 		/** What was actually paid, which may differ from today's catalogue value. */
 		rewardEco: integer('reward_eco'),
 		rewardXp: integer('reward_xp'),
-		/** Offcoin ledger ids, so the two ledgers stay reconcilable. */
+		/** Legacy: Offcoin transaction ids from before the local ledger. */
 		offcoinEcoTxId: text('offcoin_eco_tx_id'),
 		offcoinXpTxId: text('offcoin_xp_tx_id')
 	},
@@ -273,7 +272,7 @@ export const membershipEvents = sqliteTable('membership_events', {
 	fromStatus: text('from_status'),
 	toStatus: text('to_status'),
 	reason: text('reason'),
-	// Null for system-applied transitions (e.g. the Offcoin level-up promotion).
+	// Null for system-applied transitions (e.g. the automatic Level 1 promotion).
 	actorUserId: text('actor_user_id').references(() => user.id, { onDelete: 'set null' }),
 	createdAt: integer('created_at', { mode: 'timestamp' })
 		.notNull()
@@ -432,9 +431,8 @@ export const memberEmails = sqliteTable('member_emails', {
 
 // XP/ECO grants made by stewards and admins.
 //
-// The local half of a two-ledger record: Offcoin holds the balance, this holds
-// who gave it, to whom, and why. The transaction ids make the two reconcilable
-// — without them there is no way to ask "did this grant actually land?".
+// Who gave what, to whom, and why. The matching ledger entry (source
+// `reward_grant`, this row's id) is written in the same transaction.
 export const rewardGrants = sqliteTable('reward_grants', {
 	id: text('id')
 		.primaryKey()
@@ -450,7 +448,7 @@ export const rewardGrants = sqliteTable('reward_grants', {
 	xp: integer('xp').notNull(),
 	/** Why. Required — this is what makes the Discord post meaningful. */
 	reason: text('reason').notNull(),
-	/** Offcoin ledger ids, null when that half was zero or the call failed. */
+	/** Legacy: Offcoin transaction ids from before the local ledger. */
 	offcoinEcoTxId: text('offcoin_eco_tx_id'),
 	offcoinXpTxId: text('offcoin_xp_tx_id'),
 	/** Set when the transparency post reached Discord. */

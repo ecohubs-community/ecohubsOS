@@ -3,9 +3,11 @@ import type { RequestHandler } from './$types';
 import { requireAdmin } from '$lib/server/authz';
 import { backfillWayfinderRewards } from '$lib/server/wayfinder-backfill';
 
-// POST — pays the welcome video's ECO and XP to members who watched it before
-// Wayfinder rewards existed. Admin only. Safe to re-run: the reward claim on
-// each watch row means a second run pays nobody.
+// POST — pays every unpaid Wayfinder watch once: the welcome video for members
+// who watched it before rewards existed, and every watch of members the
+// Offcoin era could not pay. Run once at cutover, right after the deploy.
+// Admin only. Safe to re-run: the claim on each watch row and the ledger's
+// source index mean a second run pays nobody.
 //
 // Body: { dryRun?: boolean } — dryRun reports what would move without writing.
 //
@@ -14,10 +16,10 @@ import { backfillWayfinderRewards } from '$lib/server/wayfinder-backfill';
 // and `totalXp` are the last chance to check who is about to be paid and how
 // much, while it is still reversible by simply not running it.
 //
-// `stuckClaims` lists payouts that died between claiming and settling — a
-// crash mid-Offcoin-call. They are reported, never retried: only Offcoin's
-// ledger says whether the money actually moved, and re-running one that did
-// would pay twice. Each needs a human to check Offcoin and settle the row.
+// `stuckClaims` lists Offcoin-era payouts that died between claiming and
+// settling. They are reported, never retried: only Offcoin's records say
+// whether the money actually moved, and re-running one that did would pay
+// twice. Each needs a human to check and settle the row.
 export const POST: RequestHandler = async ({ locals, request }) => {
 	requireAdmin(locals);
 

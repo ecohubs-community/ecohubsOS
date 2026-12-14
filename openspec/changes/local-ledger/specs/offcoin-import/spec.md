@@ -53,12 +53,17 @@ The importer SHALL import the history of a matched user whose membership has end
 
 ### Requirement: Cache rebuilt and verified
 
-The importer SHALL set every user's `eco` and `xp` to their ledger sums and SHALL fail verification when any user's cache differs from their sum, when two Offcoin members resolve to one user, when a needed correction cannot be written, or when the tenant uses independent balances.
+The importer SHALL set every user's `eco` and `xp` to their ledger sums and SHALL fail verification when any user's cache differs from their sum, when two Offcoin members resolve to one user, when a needed correction cannot be written, when a user would end with a negative balance, or when the tenant uses independent balances.
 
 #### Scenario: Clean import
 
 - **WHEN** the import finishes without problems
 - **THEN** every user's cache equals their ledger sum and the script exits 0
+
+#### Scenario: Verification fails
+
+- **WHEN** two Offcoin members resolve to one user during a real run
+- **THEN** nothing is written to the target and the script exits 1
 
 ### Requirement: Dry run and report
 

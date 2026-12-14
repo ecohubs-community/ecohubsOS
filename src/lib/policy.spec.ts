@@ -81,9 +81,7 @@ describe('voting rights', () => {
 		const result = can('proposal.vote', trial());
 		expect(result.allowed).toBe(false);
 		if (result.allowed) return;
-		expect(result.message).toBe(
-			"Voting unlocks when you reach Offcoin Level 1. You're at Level 0."
-		);
+		expect(result.message).toBe("Voting unlocks when you reach Level 1. You're at Level 0.");
 	});
 
 	it('lets members, stewards and admins vote', () => {

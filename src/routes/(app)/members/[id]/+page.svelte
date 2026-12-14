@@ -176,36 +176,34 @@
 			selfNote={data.isSelf && data.contactMode ? MODE_TEXT[data.contactMode] : null}
 		/>
 
-		{#if data.points}
-			<section
-				aria-label="In EcoHubs"
-				class="rounded-2xl border border-stone-200/80 bg-ecohubs-ivory px-6 py-5"
-			>
-				<p class="kicker">In EcoHubs</p>
-				<dl class="mt-3.5 flex flex-wrap gap-x-7 gap-y-2.5">
-					<div>
-						<dt class="text-[12.5px] text-stone-600">Level</dt>
-						<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
-							{data.points.level}
-						</dd>
-					</div>
-					<div>
-						<dt class="text-[12.5px] text-stone-600">XP</dt>
-						<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
-							{data.points.xp.toLocaleString('en-US')}
-						</dd>
-					</div>
-					<div>
-						<dt class="text-[12.5px] text-stone-600">ECO</dt>
-						<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
-							{data.points.eco.toLocaleString('en-US')}
-						</dd>
-					</div>
-				</dl>
-				<p class="mt-3 text-[13px] leading-normal text-stone-600">
-					Earned through tasks, the Wayfinder videos and rewards from stewards.
-				</p>
-			</section>
-		{/if}
+		<section
+			aria-label="In EcoHubs"
+			class="rounded-2xl border border-stone-200/80 bg-ecohubs-ivory px-6 py-5"
+		>
+			<p class="kicker">In EcoHubs</p>
+			<dl class="mt-3.5 flex flex-wrap gap-x-7 gap-y-2.5">
+				<div>
+					<dt class="text-[12.5px] text-stone-600">Level</dt>
+					<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
+						{data.points.level}
+					</dd>
+				</div>
+				<div>
+					<dt class="text-[12.5px] text-stone-600">XP</dt>
+					<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
+						{data.points.xp.toLocaleString('en-US')}
+					</dd>
+				</div>
+				<div>
+					<dt class="text-[12.5px] text-stone-600">ECO</dt>
+					<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
+						{data.points.eco.toLocaleString('en-US')}
+					</dd>
+				</div>
+			</dl>
+			<p class="mt-3 text-[13px] leading-normal text-stone-600">
+				Earned through tasks, the Wayfinder videos and rewards from stewards.
+			</p>
+		</section>
 	</div>
 </div>

@@ -22,7 +22,9 @@ import { apiLogger } from '$lib/server/logger';
 export const PARTICIPATION_SOURCES = {
 	login: 'Logged in',
 	onboarding: 'Onboarding step',
-	offcoin_xp: 'Earned XP',
+	xp: 'Earned XP',
+	/** Legacy: written while XP lived in Offcoin. Kept because rows store it. */
+	offcoin_xp: 'Earned XP (Offcoin)',
 	puckstack_activity: 'Active in Puckstack',
 	vote: 'Voted',
 	proposal: 'Authored a proposal',

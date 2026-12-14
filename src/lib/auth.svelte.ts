@@ -29,9 +29,9 @@ export interface AuthUser {
 	introWatchedAt: string | null;
 	// Membership status — orthogonal to role, which is derived from `groups`.
 	membershipStatus: 'active' | 'standby' | 'exited';
-	// Offcoin level snapshot. Drives the "unlocks at Level N" copy without a
+	// Level from the ledger's XP. Drives the "unlocks at Level N" copy without a
 	// round trip; never itself an authorization decision.
-	offcoinLevel: number | null;
+	level: number;
 }
 
 class AuthState {
@@ -95,7 +95,7 @@ class AuthState {
 	// trial is the absence of a role group, not a stored value.
 	role = $derived(resolveRole(this.user?.groups ?? []));
 	membershipStatus = $derived(this.user?.membershipStatus ?? 'active');
-	offcoinLevel = $derived(this.user?.offcoinLevel ?? 0);
+	level = $derived(this.user?.level ?? 0);
 	isActiveMember = $derived(this.membershipStatus === 'active');
 
 	/**
@@ -107,7 +107,7 @@ class AuthState {
 		return can(capability, {
 			groups: this.user?.groups ?? [],
 			status: this.membershipStatus,
-			level: this.offcoinLevel
+			level: this.level
 		});
 	}
 

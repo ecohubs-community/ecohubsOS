@@ -9,6 +9,7 @@ import {
 	VALID_SUBSTEP_IDS
 } from '$lib/server/onboarding';
 import { onboardingLogger } from '$lib/server/logger';
+import { getLevel } from '$lib/utils/balances.utils';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	if (!locals.user) {
@@ -102,7 +103,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			puckstackUserId: locals.user.puckstackUserId,
 			introWatchedAt: locals.user.introWatchedAt?.toISOString() ?? null,
 			membershipStatus: locals.user.membershipStatus ?? 'active',
-			offcoinLevel: locals.user.offcoinLevel ?? null
+			level: getLevel(locals.user.xp)
 		},
 		onboardingProgress
 	};

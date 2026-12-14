@@ -254,9 +254,7 @@
 						</p>
 					{/if}
 					{#if recipients.length === 0}
-						<p class="mt-1.5 text-[13px] text-amber-900">
-							Nobody has connected Offcoin yet, so there is nobody to grant to.
-						</p>
+						<p class="mt-1.5 text-[13px] text-amber-900">There is nobody else to grant to yet.</p>
 					{/if}
 				</div>
 

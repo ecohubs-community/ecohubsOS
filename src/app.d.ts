@@ -22,7 +22,7 @@ interface AuthUser {
 	safeOwnerStatus: 'pending' | 'confirmed' | 'executed' | 'delegate_added' | null;
 	safeRole: 'owner' | 'proposer' | null;
 	safeRoleStatus: string | null;
-	// Offcoin / Puckstack connection
+	// Puckstack connection
 	puckstackUserId: string | null;
 	puckstackInviteToken: string | null;
 	// Profile fields (user-editable)
@@ -49,11 +49,9 @@ interface AuthUser {
 	membershipStatusSince: Date | null;
 	standbyReason: string | null;
 	exitReason: string | null;
-	// Offcoin snapshot — gates read these, never a live Offcoin call.
-	offcoinMemberId: string | null;
-	offcoinXp: number | null;
-	offcoinLevel: number | null;
-	offcoinSyncedAt: Date | null;
+	// Ledger totals ($lib/server/ledger.ts). Level is getLevel(xp), never stored.
+	eco: number;
+	xp: number;
 	// Participation — drives the inactivity timers.
 	lastParticipationAt: Date | null;
 	lastParticipationSource: string | null;

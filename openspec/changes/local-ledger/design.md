@@ -73,7 +73,7 @@ Input validation throws `RangeError` (programmer error): non-integer, negative, 
 
 ### D3. Promotion after XP
 
-`credit()` returns `promotion: Promise<PromotionOutcome> | null`: after the transaction commits, if the credit added XP and was not a duplicate, it calls `promoteIfEligible(userId, getLevel(after.xp))`. Callers that used `creditTx` inside their own transaction call `promoteAfterCredit(result)` after it commits. `promoteIfEligible` checks level, status and role locally before any Authentik call, so calling it on every XP credit costs a read. Request handlers do not await it (`void`), matching the old webhook, which promoted out of band.
+`credit()` returns `promotion: Promise<PromotionOutcome> | null`: after the transaction commits, if the credit added XP and was not a duplicate, it calls `promoteIfEligible(userId)`, which reads the level from the row itself: a level passed in by the caller could be stale by the time a concurrent promotion finishes. Callers that used `creditTx` inside their own transaction call `promoteAfterCredit(result)` after it commits. `promoteIfEligible` checks level, status and role locally before any Authentik call, so calling it on every XP credit costs a read. Request handlers do not await it (`void`), matching the old webhook, which promoted out of band.
 
 The retry: `hooks.server.ts` calls `retryPromotionIfDue(user)` for an active trial member whose `getLevel(user.xp)` reaches `POLICY.levels.memberFromLevel`. It takes the clock and the promoter as parameters (defaults: now, `promoteIfEligible`) so the throttle is unit-tested without Authentik. It is throttled in process memory to one attempt per member per 15 minutes, so a promotion that keeps failing (no Authentik user, say) costs one Authentik round trip per quarter hour, not one per request. Fire-and-forget.
 
@@ -130,7 +130,7 @@ Layout, so PR 4 can reuse the resolver and both run under plain `node` (type str
 - `src/lib/server/import/offcoin.ts`: `importOffcoin({ offcoin, target, tenantSlug, workspaceId, puckstack?, dryRun })` with raw better-sqlite3 SQL. Relative imports with `.ts` extensions (allowed by `rewriteRelativeImportExtensions`), type-only imports as `import type`.
 - `scripts/import-offcoin.ts`: CLI (`--offcoin-db`, `--target-db`, `--workspace-id` required; `--puckstack-db`, `--tenant` (default `ecohubs`), `--export`, `--dry-run`), opens Offcoin and Puckstack read-only, prints the report, writes achievements and permissions held to a JSON file, exits non-zero when verification fails.
 
-Steps, in one transaction on the target (rolled back at the end on `--dry-run`, so a dry run runs exactly the real code):
+Steps, in one transaction on the target, rolled back at the end on `--dry-run` (so a dry run runs exactly the real code) and on any verification problem (so a failed real run leaves the target as it was, rather than half-imported):
 
 1. Find the tenant by slug; report its link mode and any tenants linked to it, and refuse independent-mode balances (`member_balances` rows) rather than ignore them.
 2. Resolve each member of the tenant. Two Offcoin members resolving to one user is an error.

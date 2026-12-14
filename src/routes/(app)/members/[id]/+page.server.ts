@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { toBalances } from '$lib/utils/balances.utils';
 import type { PageServerLoad } from './$types';
 import { guardPage } from '$lib/server/pages';
 import {
@@ -156,14 +157,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			hopingToLearn: owner.hopingToLearn ?? '',
 			values: parseStringArray(owner.profileValues)
 		},
-		// Hidden when there is no Offcoin link, so nobody sees zeros.
-		points: owner.offcoinSyncedAt
-			? {
-					level: owner.offcoinLevel ?? 0,
-					xp: owner.offcoinXp ?? 0,
-					eco: owner.offcoinEco ?? 0
-				}
-			: null,
+		// Every member has ledger balances, starting at zero.
+		points: toBalances(owner),
 		contact
 	};
 };

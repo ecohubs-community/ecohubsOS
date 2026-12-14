@@ -27,10 +27,12 @@ const discord = vi.hoisted(() => ({
 }));
 vi.mock('$lib/server/discord', () => discord);
 
-class NotFound extends Error {}
-vi.mock('@offcoin/sdk', () => ({ NotFoundError: NotFound }));
+vi.mock('$lib/server/promotion', () => ({
+	promoteIfEligible: vi.fn(async () => ({ kind: 'not_eligible' }))
+}));
 
-const offcoinMembers = vi.hoisted(() => ({ get: vi.fn(), delete: vi.fn() }));
+// Only the Discord-id fallback still reads Offcoin, until the Offcoin code goes.
+const offcoinMembers = vi.hoisted(() => ({ get: vi.fn() }));
 const offcoin = vi.hoisted(() => ({
 	getOffcoinClient: vi.fn(),
 	memberAlias: vi.fn((id: string) => `puckstack:ws:${id}`),
@@ -39,6 +41,7 @@ const offcoin = vi.hoisted(() => ({
 vi.mock('$lib/server/offcoin', () => offcoin);
 
 const { executeExit } = await import('./membership-exit');
+const { credit } = await import('./ledger');
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -48,7 +51,6 @@ beforeEach(() => {
 	listmonk.unsubscribeFromNewsletter.mockResolvedValue(true);
 	discord.removeDiscordMemberRole.mockResolvedValue(true);
 	offcoinMembers.get.mockResolvedValue({ aliases: ['puckstack:ws:ps1', 'discord:12345'] });
-	offcoinMembers.delete.mockResolvedValue({ deleted: true });
 	offcoin.getOffcoinClient.mockReturnValue({ members: offcoinMembers });
 });
 
@@ -209,36 +211,49 @@ describe('executeExit', () => {
 	});
 });
 
-describe('clearing the Offcoin economy', () => {
-	it('deletes the member, so re-application really starts from zero', async () => {
-		// Without this the alias — derived from the Puckstack user id — resolves to
-		// the old member on re-application, and the level webhook promotes them
-		// past trial on arrival.
+describe('balances', () => {
+	it('zeroes ECO and XP with one adjustment sourced from the exit event, keeping history', async () => {
 		const u = await seedUser(db);
+		credit(u.id, { eco: 120, xp: 300, kind: 'grant', source: { type: 'test', id: u.id } });
+
 		const result = await executeExit(u.id, 'Left', null);
 
-		expect(offcoinMembers.delete).toHaveBeenCalledWith(`puckstack:ws:${u.puckstackUserId}`);
-		expect(result.offcoinMemberDeleted).toBe(true);
+		expect(result.balancesZeroed).toBe(true);
+		const [after] = await db.select().from(schema.user).where(eq(schema.user.id, u.id));
+		expect(after).toMatchObject({ eco: 0, xp: 0 });
+		const [event] = await db
+			.select()
+			.from(schema.membershipEvents)
+			.where(eq(schema.membershipEvents.userId, u.id));
+		const rows = await db
+			.select()
+			.from(schema.ledgerEntries)
+			.where(eq(schema.ledgerEntries.userId, u.id));
+		expect(rows).toHaveLength(2);
+		expect(rows).toContainEqual(
+			expect.objectContaining({
+				kind: 'adjustment',
+				eco: -120,
+				xp: -300,
+				sourceType: 'membership_event',
+				sourceId: event.id
+			})
+		);
 	});
 
-	it('reads the Discord id before deleting, not after', async () => {
-		// For members who connected before the id was stored locally, the alias on
-		// the Offcoin member is the only record, so deleting first would destroy
-		// the means of stripping the Discord role.
-		const order: string[] = [];
-		offcoinMembers.get.mockImplementation(async () => {
-			order.push('get');
-			return { aliases: ['puckstack:ws:ps1', 'discord:12345'] };
-		});
-		offcoinMembers.delete.mockImplementation(async () => {
-			order.push('delete');
-			return { deleted: true };
-		});
+	it('no longer touches Offcoin to clear anything', async () => {
+		const u = await seedUser(db, { discordUserId: '1' });
+		await executeExit(u.id, 'Left', null);
 
+		expect(offcoin.withMemberAlias).not.toHaveBeenCalled();
+	});
+});
+
+describe('Discord', () => {
+	it('falls back to the Offcoin alias for members with no stored Discord id', async () => {
 		const u = await seedUser(db);
 		await executeExit(u.id, 'Left', null);
 
-		expect(order).toEqual(['get', 'delete']);
 		expect(discord.removeDiscordMemberRole).toHaveBeenCalledWith('12345');
 	});
 
@@ -259,54 +274,5 @@ describe('clearing the Offcoin economy', () => {
 
 		const [after] = await db.select().from(schema.user).where(eq(schema.user.id, u.id));
 		expect(after.discordUserId).toBe('888');
-	});
-
-	it('clears the local level snapshot, which gates a returning member', async () => {
-		const u = await seedUser(db, { offcoinXp: 900, offcoinEco: 250, offcoinLevel: 4 });
-		await executeExit(u.id, 'Left', null);
-
-		const [after] = await db.select().from(schema.user).where(eq(schema.user.id, u.id));
-		expect(after.offcoinLevel).toBeNull();
-		expect(after.offcoinXp).toBeNull();
-		// The balance goes too. The Offcoin member it described has been deleted,
-		// so a figure left behind here is a claim about tokens that no longer
-		// exist — and the members table would show it as a real balance.
-		expect(after.offcoinEco).toBeNull();
-		expect(after.offcoinMemberId).toBeNull();
-	});
-
-	it('treats an already-deleted member as done', async () => {
-		const u = await seedUser(db);
-		offcoinMembers.delete.mockRejectedValue(new NotFound('gone'));
-
-		const result = await executeExit(u.id, 'Left', null);
-
-		expect(result.offcoinMemberDeleted).toBe(true);
-		expect(result.warnings).toHaveLength(0);
-	});
-
-	it('warns rather than failing when Offcoin is unreachable', async () => {
-		const u = await seedUser(db);
-		offcoinMembers.delete.mockRejectedValue(new Error('connection reset'));
-
-		const result = await executeExit(u.id, 'Left', null);
-
-		expect(result.statusSet).toBe(true);
-		expect(result.offcoinMemberDeleted).toBe(false);
-		expect(result.warnings.join(' ')).toContain('resume the old level');
-		// The snapshot still goes: it describes a member that should not exist.
-		const [after] = await db.select().from(schema.user).where(eq(schema.user.id, u.id));
-		expect(after.offcoinLevel).toBeNull();
-	});
-
-	it('skips Offcoin entirely for a member who never connected', async () => {
-		const u = await seedUser(db, { puckstackUserId: null });
-		const result = await executeExit(u.id, 'Left', null);
-
-		expect(offcoinMembers.delete).not.toHaveBeenCalled();
-		expect(result.statusSet).toBe(true);
-		// Nothing to delete is the end state we wanted, not unfinished cleanup —
-		// the flag documents itself that way, so it has to agree.
-		expect(result.offcoinMemberDeleted).toBe(true);
 	});
 });

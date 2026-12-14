@@ -8,6 +8,7 @@ import { eq } from 'drizzle-orm';
 import { dev } from '$app/environment';
 import { hasPendingRetroactiveSteps } from '$lib/server/onboarding';
 import { recordLogin } from '$lib/server/participation';
+import { retryPromotionIfDue } from '$lib/server/promotion';
 
 // Security headers middleware
 const securityHeaders: Handle = async ({ event, resolve }) => {
@@ -111,10 +112,8 @@ const authHandler: Handle = async ({ event, resolve }) => {
 				membershipStatusSince: dbUser.membershipStatusSince ?? null,
 				standbyReason: dbUser.standbyReason ?? null,
 				exitReason: dbUser.exitReason ?? null,
-				offcoinMemberId: dbUser.offcoinMemberId ?? null,
-				offcoinXp: dbUser.offcoinXp ?? null,
-				offcoinLevel: dbUser.offcoinLevel ?? null,
-				offcoinSyncedAt: dbUser.offcoinSyncedAt ?? null,
+				eco: dbUser.eco,
+				xp: dbUser.xp,
 				lastParticipationAt: dbUser.lastParticipationAt ?? null,
 				lastParticipationSource: dbUser.lastParticipationSource ?? null
 			};
@@ -123,6 +122,10 @@ const authHandler: Handle = async ({ event, resolve }) => {
 			// one write rather than one per request. Deliberately not awaited —
 			// bookkeeping must never add latency to, or fail, a real request.
 			void recordLogin(dbUser.id, dbUser.lastParticipationAt ?? null);
+			// Backstop for a promotion that failed after a credit: an active trial
+			// member whose XP already earns Member. Throttled per member and never
+			// awaited, so it costs a check on the row already loaded.
+			if (dbUser.membershipStatus !== 'exited') retryPromotionIfDue(dbUser);
 			event.locals.session = {
 				id: session.session.id,
 				userId: session.session.userId,

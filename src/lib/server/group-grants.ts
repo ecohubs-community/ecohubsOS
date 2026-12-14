@@ -32,8 +32,8 @@ import { apiLogger } from '$lib/server/logger';
  * the whole community, and the safeguards that would need are not worth
  * building for something that happens a handful of times.
  *
- * `EcoHubs Member` is absent too — it is granted by the Offcoin level-up
- * webhook and removed by an exit, so hand-editing it would fight the automation.
+ * `EcoHubs Member` is absent too — it is granted automatically at Level 1
+ * (`promoteIfEligible`) and removed by an exit, so hand-editing it would fight the automation.
  */
 export const MANAGEABLE_GROUPS: Record<string, { label: string; kind: 'role' | 'grant' }> = {
 	[ROLE_GROUPS.steward]: { label: 'Steward', kind: 'role' },

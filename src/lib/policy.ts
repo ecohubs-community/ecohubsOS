@@ -226,7 +226,7 @@ export const PROPOSAL_TYPE_CAPABILITY: Record<ProposalType, Capability> = {
  */
 export const POLICY = {
 	levels: {
-		/** trial → member. Applied automatically on the Offcoin level-up webhook. */
+		/** trial → member. Applied automatically when ledger XP reaches this level. */
 		memberFromLevel: 1,
 		/** Eligibility to *request* steward. Never automatic — request + approval. */
 		stewardMinLevel: 3,
@@ -271,7 +271,7 @@ export const POLICY = {
 		maxXpPerActorPerDay: 500,
 		maxEcoPerGrant: 500,
 		allowSelfGrant: false,
-		/** Offcoin has no `subtractXp` at all; ECO deductions are policy-blocked too. */
+		/** XP is never taken away, and ECO deductions are policy-blocked too. */
 		allowNegative: false
 	},
 
@@ -328,8 +328,7 @@ export interface MemberContext {
 	groups: readonly string[];
 	status: MembershipStatus;
 	/**
-	 * Offcoin level. Must be the snapshot-backed value, never a live read at
-	 * gate time — an Offcoin outage must not silently demote the community.
+	 * Level from the member's ledger XP (`user.xp`), read with the user row.
 	 */
 	level: number;
 }
@@ -354,7 +353,7 @@ export interface CapabilityDenied {
 	requiredRole: Role;
 	currentRole: Role;
 	/**
-	 * Offcoin level at which this unlocks by itself, or null when it needs a
+	 * Level at which this unlocks by itself, or null when it needs a
 	 * human decision. Only Member is level-driven.
 	 */
 	unlockAtLevel: number | null;
@@ -369,7 +368,7 @@ export interface CapabilityDenied {
 export type CapabilityResult = CapabilityGranted | CapabilityDenied;
 
 /**
- * The Offcoin level that grants `role` automatically, or null when the role is
+ * The level that grants `role` automatically, or null when the role is
  * only reachable through a human decision.
  *
  * Only Member is level-driven. `stewardMinLevel` merely makes someone eligible
@@ -400,7 +399,7 @@ function denialMessage(
 
 	// needs_role
 	if (unlockAtLevel !== null) {
-		return `${label} unlocks when you reach Offcoin Level ${unlockAtLevel}. You're at Level ${ctx.level}.`;
+		return `${label} unlocks when you reach Level ${unlockAtLevel}. You're at Level ${ctx.level}.`;
 	}
 
 	if (spec.minRole === 'steward') {

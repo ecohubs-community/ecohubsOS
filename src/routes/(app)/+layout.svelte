@@ -2,7 +2,6 @@
 	import { page } from '$app/state';
 	import { afterNavigate } from '$app/navigation';
 	import { auth } from '$lib/auth.svelte';
-	import { offcoin } from '$lib/offcoin.svelte';
 	import { badges } from '$lib/badges.svelte';
 	import { wayfinder } from '$lib/wayfinder.svelte';
 	import { activeNavId } from '$lib/nav';
@@ -17,7 +16,6 @@
 	// Hand the server's view of the member to the client stores once per load.
 	$effect(() => {
 		auth.setUser(data.user);
-		offcoin.initFromServer(data.user.puckstackUserId);
 		wayfinder.load();
 	});
 
@@ -36,7 +34,12 @@
 		class="sr-only rounded-full bg-ecohubs-dark px-4 py-2 text-white focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60]"
 		>Skip to content</a
 	>
-	<TopBar role={data.role} accountUrl={data.accountUrl} onOpenMenu={() => (menuOpen = true)} />
+	<TopBar
+		role={data.role}
+		balances={data.balances}
+		accountUrl={data.accountUrl}
+		onOpenMenu={() => (menuOpen = true)}
+	/>
 	<div class="flex">
 		<Sidebar nav={data.nav} {activeId} open={menuOpen} onClose={() => (menuOpen = false)} />
 		<main id="main" class="min-w-0 flex-1 px-4 pt-8 pb-16 sm:px-8 lg:px-10 lg:pt-10">

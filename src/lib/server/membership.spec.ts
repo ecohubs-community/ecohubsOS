@@ -54,9 +54,10 @@ describe('getMemberContext', () => {
 		expect(getMemberContext(locals([], { membershipStatus: 'standby' })).status).toBe('standby');
 	});
 
-	it('defaults level to 0 and reads the snapshot when present', () => {
+	it('defaults level to 0 and computes it from the ledger XP', () => {
 		expect(getMemberContext(locals([])).level).toBe(0);
-		expect(getMemberContext(locals([], { offcoinLevel: 4 })).level).toBe(4);
+		expect(getMemberContext(locals([], { xp: 400 })).level).toBe(2);
+		expect(getMemberContext(locals([], { xp: 1600 })).level).toBe(4);
 	});
 
 	it('lets a call site override the level it already knows', () => {

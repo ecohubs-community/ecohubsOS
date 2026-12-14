@@ -1,84 +1,78 @@
 /**
- * One-time (idempotent) payout of the welcome video's reward to members who
- * watched it before rewards existed.
+ * Pay every unpaid Wayfinder watch, once. Run at cutover, then whenever needed.
  *
- * Wayfinder rewards started at deploy. Every member who sat through the
- * introduction before that got nothing for it, while the next person to join
- * gets paid for the same ten minutes. This closes that gap using the signal we
- * already hold — `user.introWatchedAt`, set the moment they finished it.
+ * Two gaps close here. Members who watched the welcome video before Wayfinder
+ * rewards existed have only `user.introWatchedAt`, so they first get the watch
+ * row that holds the reward, dated to when they actually watched. And members
+ * who were never paid because they had no Offcoin link (the old reward path
+ * left their claim untaken, waiting for a link that for most never came) have
+ * unclaimed rows for any video. With the local ledger everyone can be paid, so
+ * the sweep pays every unclaimed row.
  *
- * Only the welcome video is backfilled, because it is the only video anyone
- * could have watched before this table existed. The rest of the catalogue was
- * published alongside rewards.
- *
- * Safe to re-run. The payout itself is guarded by the reward claim on the watch
- * row (see $lib/server/wayfinder-rewards), so a second run finds every row
- * already claimed and pays nobody. That guard — not this function's bookkeeping
- * — is what makes running this twice harmless.
+ * Safe to re-run. Each payout goes through {@link rewardVideoWatch}, whose
+ * claim and ledger source both refuse a second payment for the same watch —
+ * that guard, not this function's bookkeeping, is what makes running it twice
+ * harmless.
  *
  * Deliberately conservative:
  *
- * - Members with no `introWatchedAt` are untouched. They never finished it, and
- *   paying them would be inventing a watch.
- * - Members who have not connected Offcoin still get their watch row, with the
- *   reward left unclaimed on it, so `settleUnclaimedRewards` can pay them the
- *   moment they link an account. The row is the thing that holds the reward —
- *   without it there is nothing for that sweep to find.
- * - The watch row is dated to `introWatchedAt`, not to now, so the backfill does
- *   not rewrite when people actually watched.
+ * - Members with no `introWatchedAt` get no welcome row: paying them would be
+ *   inventing a watch.
+ * - Exited members are not paid; their balance was zeroed on the way out.
+ * - Rows claimed but never settled are payouts that died mid-flight in the
+ *   Offcoin era. Whether they landed is only knowable from Offcoin's records,
+ *   and releasing one that did would pay twice, so they are reported for a
+ *   human and never retried.
  */
 
 import { db } from '$lib/server/db';
 import { user as userTable, wayfinderWatches } from '$lib/server/db/schema';
-import { and, eq, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { WELCOME_VIDEO_ID, findWayfinderVideo } from '$lib/wayfinder/videos';
 import { rewardVideoWatch } from '$lib/server/wayfinder-rewards';
 import { xpFromEco } from '$lib/server/rewards';
 import { apiLogger } from '$lib/server/logger';
 
 export interface WayfinderBackfillResult {
-	/** Members with `introWatchedAt` set — the population considered. */
-	total: number;
-	/** Paid by this run. */
+	/** Welcome-video rows written for members known only by `introWatchedAt`. */
+	welcomeRowsCreated: number;
+	/** Watches paid by this run (or that would be, on a dry run). */
 	rewarded: number;
-	/**
-	 * Genuinely settled — `rewardedAt` is set. Deliberately excludes rows that
-	 * are only *claimed*: those are stuck payouts, reported under `stuckClaims`,
-	 * and counting them here would tell an admin someone had been paid when
-	 * nobody has been.
-	 */
+	/** Watches already settled before this run. */
 	alreadyRewarded: number;
-	/** No Offcoin link, so nothing could be paid. Their reward stays claimable. */
-	skippedNoOffcoin: number;
+	/** Unclaimed watches of members who have left. Not paid. */
+	skippedExited: number;
+	/** Unclaimed watches of a video no longer in the catalogue, or paying nothing. */
+	skippedNoReward: number;
 	/**
-	 * Rows claimed but never settled — a payout that died mid-flight, e.g. the
-	 * process was killed between the Offcoin call and the write recording it.
-	 *
-	 * Reported rather than retried, deliberately. Whether the member was
-	 * actually credited is only knowable from Offcoin's own ledger, and
-	 * releasing the claim on a payout that did land would pay them twice —
-	 * exactly what the claim exists to prevent. Anything listed here needs a
-	 * human to check Offcoin and then clear or settle the row by hand.
+	 * Rows claimed but never settled — an Offcoin-era payout that died between
+	 * the Offcoin call and the write recording it. Each needs a human to check
+	 * Offcoin's records and then clear or settle the row by hand.
 	 */
 	stuckClaims: { userId: string; videoId: string; claimedAt: string }[];
 	/** Total ECO and XP this run moved (or would move, on a dry run). */
 	totalEco: number;
 	totalXp: number;
 	/**
-	 * Who was (or would be) paid. Read this before a real run — it is the list of
-	 * people about to receive tokens, and the only chance to check it beforehand.
+	 * Who was (or would be) paid, per watch. Read this before a real run — it is
+	 * the list of people about to receive ECO and XP.
 	 */
 	recipients: {
 		userId: string;
 		name: string;
 		email: string;
+		videoId: string;
 		watchedAt: string;
 		eco: number;
 		xp: number;
-		/** Exited members are still paid; flagged so the choice stays visible. */
-		exited: boolean;
 	}[];
-	failed: { email: string; error: string }[];
+	failed: { email: string; videoId: string; error: string }[];
+}
+
+interface Payable {
+	userId: string;
+	videoId: string;
+	watchedAt: Date;
 }
 
 export async function backfillWayfinderRewards(
@@ -86,10 +80,11 @@ export async function backfillWayfinderRewards(
 	dryRun = false
 ): Promise<WayfinderBackfillResult> {
 	const result: WayfinderBackfillResult = {
-		total: 0,
+		welcomeRowsCreated: 0,
 		rewarded: 0,
 		alreadyRewarded: 0,
-		skippedNoOffcoin: 0,
+		skippedExited: 0,
+		skippedNoReward: 0,
 		stuckClaims: [],
 		totalEco: 0,
 		totalXp: 0,
@@ -97,151 +92,113 @@ export async function backfillWayfinderRewards(
 		failed: []
 	};
 
-	const video = findWayfinderVideo(WELCOME_VIDEO_ID);
-	if (!video) return result;
+	const users = db.select().from(userTable).all();
+	const byId = new Map(users.map((u) => [u.id, u]));
+	const watches = db.select().from(wayfinderWatches).all();
 
-	const eco = video.rewardEco;
-	const xp = xpFromEco(eco);
+	result.alreadyRewarded = watches.filter((w) => w.rewardedAt).length;
+	result.stuckClaims = watches
+		.filter((w) => w.rewardClaimedAt && !w.rewardedAt)
+		.map((w) => ({
+			userId: w.userId,
+			videoId: w.videoId,
+			claimedAt: w.rewardClaimedAt!.toISOString()
+		}));
 
-	const watchers = await db.select().from(userTable).where(isNotNull(userTable.introWatchedAt));
-	result.total = watchers.length;
+	// 1. Welcome rows for members who watched before this table existed. Dated
+	//    to when they watched; conflict-tolerant so an existing row is kept.
+	const hasWelcomeRow = new Set(
+		watches.filter((w) => w.videoId === WELCOME_VIDEO_ID).map((w) => w.userId)
+	);
+	const missingWelcome: Payable[] = users
+		.filter((u) => u.introWatchedAt && !hasWelcomeRow.has(u.id))
+		.map((u) => ({ userId: u.id, videoId: WELCOME_VIDEO_ID, watchedAt: u.introWatchedAt! }));
 
-	// Payouts that died between claiming and settling. Swept over the whole
-	// table rather than just the welcome video, because this report is the only
-	// place they are visible — nothing else looks for them.
-	const stuck = await db
-		.select({
-			userId: wayfinderWatches.userId,
-			videoId: wayfinderWatches.videoId,
-			claimedAt: wayfinderWatches.rewardClaimedAt
-		})
-		.from(wayfinderWatches)
-		.where(and(isNotNull(wayfinderWatches.rewardClaimedAt), isNull(wayfinderWatches.rewardedAt)));
-	result.stuckClaims = stuck.map((row) => ({
-		userId: row.userId,
-		videoId: row.videoId,
-		claimedAt: row.claimedAt!.toISOString()
-	}));
-	const stuckKeys = new Set(result.stuckClaims.map((c) => `${c.userId}:${c.videoId}`));
-
-	// Every existing welcome-video row in one query rather than one per member.
-	// Only the dry run consults this — a real run lets the reward claim itself
-	// answer the question, since that is the only answer that cannot race.
-	const existingByUser = new Map<
-		string,
-		{ rewardClaimedAt: Date | null; rewardedAt: Date | null }
-	>();
-	if (dryRun) {
-		const rows = await db
-			.select({
-				userId: wayfinderWatches.userId,
-				rewardClaimedAt: wayfinderWatches.rewardClaimedAt,
-				rewardedAt: wayfinderWatches.rewardedAt
-			})
-			.from(wayfinderWatches)
-			.where(eq(wayfinderWatches.videoId, WELCOME_VIDEO_ID));
-		for (const row of rows) existingByUser.set(row.userId, row);
+	if (!dryRun && missingWelcome.length > 0) {
+		const created = db
+			.insert(wayfinderWatches)
+			.values(missingWelcome)
+			.onConflictDoNothing()
+			.returning({ id: wayfinderWatches.id })
+			.all();
+		result.welcomeRowsCreated = created.length;
+	} else {
+		result.welcomeRowsCreated = missingWelcome.length;
 	}
 
-	for (const member of watchers) {
-		const watchedAt = member.introWatchedAt!;
+	// 2. Every unclaimed watch, plus (on a dry run) the welcome rows not yet written.
+	const payable: Payable[] = [
+		...watches.filter((w) => !w.rewardClaimedAt),
+		...(dryRun ? missingWelcome : [])
+	];
+	if (!dryRun) {
+		// The rows just written are unclaimed too; read them back rather than
+		// assume, so a concurrent watch cannot be double-listed.
+		const fresh = db
+			.select()
+			.from(wayfinderWatches)
+			.where(
+				and(
+					eq(wayfinderWatches.videoId, WELCOME_VIDEO_ID),
+					isNull(wayfinderWatches.rewardClaimedAt)
+				)
+			)
+			.all();
+		const listed = new Set(payable.map((p) => `${p.userId}:${p.videoId}`));
+		for (const w of fresh) if (!listed.has(`${w.userId}:${w.videoId}`)) payable.push(w);
+	}
+
+	for (const watch of payable) {
+		const member = byId.get(watch.userId);
+		if (!member) continue;
+		if (member.membershipStatus === 'exited') {
+			result.skippedExited++;
+			continue;
+		}
+		const video = findWayfinderVideo(watch.videoId);
+		if (!video || video.rewardEco <= 0) {
+			result.skippedNoReward++;
+			continue;
+		}
+
 		const entry = {
 			userId: member.id,
 			name: member.name,
 			email: member.email,
-			watchedAt: watchedAt.toISOString(),
-			eco,
-			xp,
-			exited: member.membershipStatus === 'exited'
+			videoId: watch.videoId,
+			watchedAt: watch.watchedAt.toISOString(),
+			eco: video.rewardEco,
+			xp: xpFromEco(video.rewardEco)
 		};
 
 		if (dryRun) {
-			// Report against the stored row rather than guessing: someone who
-			// watched after rewards shipped has already been paid, and listing
-			// them here would overstate what a real run is about to move.
-			const existing = existingByUser.get(member.id);
-			if (existing?.rewardedAt) {
-				result.alreadyRewarded++;
-				continue;
-			}
-			// Claimed but never settled. Not payable — the claim is held — but not
-			// settled either, so it counts as neither. It is already listed under
-			// `stuckClaims`, which is where it needs a human to look.
-			if (existing?.rewardClaimedAt) {
-				continue;
-			}
-			if (!member.puckstackUserId) {
-				result.skippedNoOffcoin++;
-				continue;
-			}
 			result.rewarded++;
-			result.totalEco += eco;
-			result.totalXp += xp;
+			result.totalEco += entry.eco;
+			result.totalXp += entry.xp;
 			result.recipients.push(entry);
 			continue;
 		}
 
-		try {
-			// The watch row is created for *everyone* who watched, including
-			// members with no Offcoin link yet — deliberately before the payment
-			// attempt below.
-			//
-			// The row is what holds the unclaimed reward. Skipping its creation for
-			// an unlinked member does not defer their reward, it destroys it:
-			// `settleUnclaimedRewards` sweeps watch rows, so with no row there is
-			// nothing for it to find when they finally connect, and they can never
-			// re-trigger it by watching again either — `getWatchedVideos` folds
-			// `introWatchedAt` in, so the client already shows the video as watched
-			// and never posts.
-			//
-			// Dated to when they actually watched, and conflict-tolerant so a
-			// member who already has a row keeps theirs untouched.
-			await db
-				.insert(wayfinderWatches)
-				.values({ userId: member.id, videoId: WELCOME_VIDEO_ID, watchedAt })
-				.onConflictDoNothing();
-
-			// Now the reward is safely claimable, an unlinked member can be passed
-			// over: `rewardVideoWatch` leaves the claim untaken for them.
-			const outcome = await rewardVideoWatch(member.id, WELCOME_VIDEO_ID);
-
-			if (outcome.status === 'granted') {
-				result.rewarded++;
-				result.totalEco += outcome.reward.eco;
-				result.totalXp += outcome.reward.xp;
-				result.recipients.push({ ...entry, ...outcome.reward });
-			} else if (outcome.status === 'already') {
-				// 'already' means the claim could not be taken, which covers both a
-				// settled reward and a stuck one. Only the settled kind counts here;
-				// a stuck row is reported under `stuckClaims` instead.
-				if (!stuckKeys.has(`${member.id}:${WELCOME_VIDEO_ID}`)) {
-					result.alreadyRewarded++;
-				}
-			} else if (outcome.status === 'skipped') {
-				// Either no Offcoin link yet or no Offcoin record behind it. Both
-				// leave the claim untaken on the row written above, so both are
-				// "waiting to be paid" rather than a failure. The catalogue and
-				// reward amount were checked before the loop.
-				result.skippedNoOffcoin++;
-			} else {
-				result.failed.push({ email: member.email, error: outcome.reason });
-			}
-		} catch (err) {
-			result.failed.push({
-				email: member.email,
-				error: err instanceof Error ? err.message : 'Unknown error'
-			});
+		const outcome = await rewardVideoWatch(member.id, watch.videoId);
+		if (outcome.status === 'granted') {
+			result.rewarded++;
+			result.totalEco += outcome.reward.eco;
+			result.totalXp += outcome.reward.xp;
+			result.recipients.push({ ...entry, ...outcome.reward });
+		} else if (outcome.status === 'failed') {
+			result.failed.push({ email: member.email, videoId: watch.videoId, error: outcome.reason });
 		}
+		// 'already': paid by a concurrent request since the read above. Nothing to do.
 	}
 
 	apiLogger.info(
 		{
 			actorUserId,
 			dryRun,
-			total: result.total,
+			welcomeRowsCreated: result.welcomeRowsCreated,
 			rewarded: result.rewarded,
 			alreadyRewarded: result.alreadyRewarded,
-			skippedNoOffcoin: result.skippedNoOffcoin,
+			skippedExited: result.skippedExited,
 			stuckClaims: result.stuckClaims.length,
 			totalEco: result.totalEco,
 			totalXp: result.totalXp,

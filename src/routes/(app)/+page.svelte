@@ -3,7 +3,6 @@
 	import { auth } from '$lib/auth.svelte';
 	import { wayfinder } from '$lib/wayfinder.svelte';
 	import { WAYFINDER_VIDEOS } from '$lib/wayfinder/videos';
-	import { offcoin } from '$lib/offcoin.svelte';
 	import { PUCKSTACK_URL } from '$lib/nav';
 	import TodoList from '$lib/components/home/TodoList.svelte';
 	import ContactAnswered from '$lib/components/home/ContactAnswered.svelte';
@@ -171,18 +170,16 @@
 					<dt class="text-stone-600">Role</dt>
 					<dd class="font-medium capitalize">{data.role}</dd>
 				</div>
-				{#if offcoin.isConnected && offcoin.hasMemberData}
-					<div class="flex justify-between gap-4">
-						<dt class="text-stone-600">Level</dt>
-						<dd class="font-medium">{offcoin.level}</dd>
-					</div>
-					<div class="flex justify-between gap-4">
-						<dt class="text-stone-600">XP · ECO</dt>
-						<dd class="font-mono text-[13px]">
-							{offcoin.xp.toLocaleString()} · {offcoin.eco.toLocaleString()}
-						</dd>
-					</div>
-				{/if}
+				<div class="flex justify-between gap-4">
+					<dt class="text-stone-600">Level</dt>
+					<dd class="font-medium">{data.balances.level}</dd>
+				</div>
+				<div class="flex justify-between gap-4">
+					<dt class="text-stone-600">XP · ECO</dt>
+					<dd class="font-mono text-[13px]">
+						{data.balances.xp.toLocaleString()} · {data.balances.eco.toLocaleString()}
+					</dd>
+				</div>
 				{#if data.contactMode}
 					<div class="flex justify-between gap-4">
 						<dt class="text-stone-600">Contact</dt>

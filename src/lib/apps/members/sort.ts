@@ -5,7 +5,7 @@ import { resolveRole, type Role } from '$lib/policy';
  *
  * Each column has the direction a first click should give: names A to Z,
  * roles from admins down, onboarding from least done, last login and points
- * from the most. Missing values (never logged in, no Offcoin data, not yet an
+ * from the most. Missing values (never logged in, not yet an
  * account) always go to the end, whichever way the list is turned, so a
  * reversed sort never opens on a wall of dashes.
  */

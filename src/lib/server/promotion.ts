@@ -12,7 +12,7 @@
 
 import { db } from '$lib/server/db';
 import { user as userTable, membershipEvents } from '$lib/server/db/schema';
-import { eq } from 'drizzle-orm';
+import { and, eq, gte } from 'drizzle-orm';
 import { POLICY, ROLE_GROUPS, parseGroupsJson, resolveRole } from '$lib/policy';
 import {
 	getAuthentikGroupByName,
@@ -162,4 +162,49 @@ export function retryPromotionIfDue(
 	lastRetry.set(u.id, now);
 	void promote(u.id);
 	return true;
+}
+
+export interface SweepResult {
+	/** Active trial members whose level earns Member, as found at the start. */
+	eligible: { id: string; name: string; email: string; level: number }[];
+	promoted: number;
+	/** Became ineligible between the listing and the attempt (e.g. an exit). */
+	skipped: number;
+	failed: { id: string; email: string; error: string }[];
+}
+
+/**
+ * The admin backstop for members who never come back to trigger the request
+ * retry: promote every active trial member whose ledger level earns Member.
+ * With `dryRun` it only lists them. One member at a time, so a large backlog
+ * does not hit Authentik all at once.
+ */
+export async function sweepPromotions(dryRun: boolean): Promise<SweepResult> {
+	const minXp = 100 * POLICY.levels.memberFromLevel ** 2;
+	const rows = db
+		.select()
+		.from(userTable)
+		.where(and(eq(userTable.membershipStatus, 'active'), gte(userTable.xp, minXp)))
+		.all()
+		.filter((u) => isEligibleForPromotion(u, getLevel(u.xp)));
+
+	const result: SweepResult = {
+		eligible: rows.map((u) => ({ id: u.id, name: u.name, email: u.email, level: getLevel(u.xp) })),
+		promoted: 0,
+		skipped: 0,
+		failed: []
+	};
+	if (dryRun) return result;
+
+	for (const u of rows) {
+		const outcome = await promoteIfEligible(u.id);
+		if (outcome.kind === 'promoted') result.promoted++;
+		else if (outcome.kind === 'not_eligible') result.skipped++;
+		else result.failed.push({ id: u.id, email: u.email, error: outcome.error });
+	}
+	ledgerLogger.info(
+		{ eligible: rows.length, promoted: result.promoted, failed: result.failed.length },
+		'Promotion sweep finished'
+	);
+	return result;
 }

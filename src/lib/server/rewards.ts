@@ -14,10 +14,15 @@
 
 import { db } from '$lib/server/db';
 import { rewardGrants, user as userTable } from '$lib/server/db/schema';
-import { and, desc, eq, gte } from 'drizzle-orm';
+import { and, desc, eq, gte, sum } from 'drizzle-orm';
 import { POLICY } from '$lib/policy';
-import { getOffcoinClient, resolveMemberAlias } from '$lib/server/offcoin';
-import { NotFoundError } from '@offcoin/sdk';
+import {
+	creditTx,
+	levelChange,
+	promoteAfterCredit,
+	type LedgerResult,
+	type LedgerTx
+} from '$lib/server/ledger';
 import { sendDiscordMessage } from '$lib/server/discord';
 import { recordParticipation } from '$lib/server/participation';
 import { apiLogger } from '$lib/server/logger';
@@ -27,9 +32,8 @@ const DAY_MS = 86_400_000;
 /**
  * XP earned for a given ECO amount.
  *
- * Mirrors Puckstack's task rewards so the same contribution is worth the same
- * wherever it is recognised. Rounds half-up, matching what Puckstack actually
- * awards, and clamps at zero — Offcoin rejects non-positive amounts.
+ * The same ratio as task rewards, so the same contribution is worth the same
+ * wherever it is recognised. Rounds half-up and clamps at zero.
  */
 export function xpFromEco(eco: number): number {
 	return Math.max(0, Math.round(eco * POLICY.grants.ecoToXpRatio));
@@ -59,34 +63,41 @@ export interface GrantResult {
 	newLevel?: number;
 }
 
+/** XP a steward has granted in the 24 hours before `now`. */
+function xpGrantedSince(tx: LedgerTx | typeof db, actorUserId: string, now: Date): number {
+	const since = new Date(now.getTime() - DAY_MS);
+	const row = tx
+		.select({ xp: sum(rewardGrants.xp) })
+		.from(rewardGrants)
+		.where(and(eq(rewardGrants.actorUserId, actorUserId), gte(rewardGrants.createdAt, since)))
+		.get();
+	return Number(row?.xp ?? 0);
+}
+
 /** XP a steward has already granted today, against the daily cap. */
 export async function xpGrantedToday(actorUserId: string, now: Date = new Date()): Promise<number> {
-	const since = new Date(now.getTime() - DAY_MS);
-	const rows = await db
-		.select({ xp: rewardGrants.xp })
-		.from(rewardGrants)
-		.where(and(eq(rewardGrants.actorUserId, actorUserId), gte(rewardGrants.createdAt, since)));
-	return rows.reduce((sum, r) => sum + r.xp, 0);
+	return xpGrantedSince(db, actorUserId, now);
 }
+
+/** Refused inside the transaction; carries the member-facing message out. */
+class GrantRefused extends Error {}
 
 /**
  * Validate and apply a grant.
  *
- * Order matters: everything that can be checked locally is checked before
- * Offcoin is touched, because the ECO and XP calls are two separate writes and
- * a rejection halfway through would leave a member with one and not the other.
+ * The daily-cap sum, the `reward_grants` row and the ledger credit are one
+ * synchronous transaction: a grant either lands whole or not at all, and two
+ * grants sent at once by the same steward cannot both pass the cap.
  */
 export async function grantReward(input: GrantInput): Promise<GrantResult> {
 	const eco = Math.floor(input.eco);
 	const reason = input.reason.trim();
 
 	// NaN is the one amount that survives every check below — `NaN <= 0`,
-	// `NaN > max` and the daily-cap comparison are all false — so it would reach
-	// Offcoin with the amount intact, against the guarantee this function's
-	// docblock makes. Not reachable through the API, since JSON has no NaN
-	// literal, but the function is exported and NaN falls out of arithmetic on a
-	// missing field. (±Infinity needs no guard: the checks below already catch
-	// both, with better wording than a generic one would give.)
+	// `NaN > max` and the daily-cap comparison are all false. Not reachable
+	// through the API, since JSON has no NaN literal, but the function is
+	// exported and NaN falls out of arithmetic on a missing field. (±Infinity
+	// needs no guard: the checks below already catch both.)
 	if (Number.isNaN(eco)) {
 		return { ok: false, error: 'Grants must be a positive amount' };
 	}
@@ -106,122 +117,67 @@ export async function grantReward(input: GrantInput): Promise<GrantResult> {
 
 	const xp = xpFromEco(eco);
 
-	const alreadyToday = await xpGrantedToday(input.actorUserId);
-	if (alreadyToday + xp > POLICY.grants.maxXpPerActorPerDay) {
-		const left = Math.max(0, POLICY.grants.maxXpPerActorPerDay - alreadyToday);
-		return {
-			ok: false,
-			error: `That would pass your daily limit — ${left} XP left today`
-		};
-	}
-
 	const [recipient, actor] = await Promise.all([
 		db.query.user.findFirst({ where: eq(userTable.id, input.recipientUserId) }),
 		db.query.user.findFirst({ where: eq(userTable.id, input.actorUserId) })
 	]);
 
 	if (!recipient) return { ok: false, error: 'Member not found' };
-	if (!recipient.puckstackUserId) {
-		return { ok: false, error: 'This member has not connected Offcoin yet' };
-	}
 	if (recipient.membershipStatus === 'exited') {
 		return { ok: false, error: 'This member has left the community' };
 	}
 
-	const offcoin = getOffcoinClient();
-
-	// Settled up front rather than per call: the two grants below are not
-	// idempotent, so the alias must not still be in question once ECO has moved.
-	let alias: string;
+	let grantId: string;
+	let credited: LedgerResult;
 	try {
-		alias = await resolveMemberAlias(recipient.puckstackUserId);
-	} catch (err) {
-		apiLogger.error({ err, recipientId: recipient.id }, 'Offcoin member could not be resolved');
-		// Only a NotFoundError is a statement about the member. Reporting an
-		// outage as "no Offcoin record" sends a steward off to fix a link that
-		// was never broken, and invites them to create a duplicate member.
-		return {
-			ok: false,
-			error:
-				err instanceof NotFoundError
-					? 'This member has no Offcoin record'
-					: 'Offcoin is unreachable — the grant was not sent. Try again shortly.'
-		};
-	}
+		({ grantId, credited } = db.transaction((tx) => {
+			const now = new Date();
+			const alreadyToday = xpGrantedSince(tx, input.actorUserId, now);
+			if (alreadyToday + xp > POLICY.grants.maxXpPerActorPerDay) {
+				const left = Math.max(0, POLICY.grants.maxXpPerActorPerDay - alreadyToday);
+				throw new GrantRefused(`That would pass your daily limit — ${left} XP left today`);
+			}
 
-	let ecoTxId: string | null = null;
-	let xpTxId: string | null = null;
-	let levelledUp = false;
-	let newLevel: number | undefined;
+			const [grant] = tx
+				.insert(rewardGrants)
+				.values({
+					recipientUserId: recipient.id,
+					actorUserId: input.actorUserId,
+					eco,
+					xp,
+					reason,
+					createdAt: now
+				})
+				.returning({ id: rewardGrants.id })
+				.all();
 
-	try {
-		// ECO first: it is the reversible half. If XP then fails we have given
-		// someone tokens they were owed anyway, rather than rights they were not.
-		const tokenResult = await offcoin.members.addTokens(alias, eco, reason);
-		ecoTxId = tokenResult.transactionId;
-
-		const xpResult = await offcoin.members.addXp(alias, xp, reason);
-		xpTxId = xpResult.transactionId;
-		levelledUp = xpResult.level > xpResult.previousLevel;
-		newLevel = xpResult.level;
-
-		// Keep the local snapshot fresh so gates and the members list do not lag.
-		await db
-			.update(userTable)
-			.set({
-				offcoinXp: xpResult.newXp,
-				offcoinLevel: xpResult.level,
-				offcoinSyncedAt: new Date(),
-				updatedAt: new Date()
-			})
-			.where(eq(userTable.id, recipient.id));
-	} catch (err) {
-		apiLogger.error({ err, recipientId: recipient.id }, 'Offcoin grant failed');
-		// Record what did land, so a partial grant is visible rather than lost.
-		//
-		// Read the transaction ids rather than assuming which half failed: the
-		// snapshot update sits after both Offcoin calls, so a database hiccup can
-		// throw with the XP already granted. Writing xp: 0 there would understate
-		// what the member received and leave room under the actor's daily cap for
-		// XP that has already been handed out.
-		if (ecoTxId || xpTxId) {
-			await db.insert(rewardGrants).values({
-				recipientUserId: recipient.id,
-				actorUserId: input.actorUserId,
-				eco: ecoTxId ? eco : 0,
-				xp: xpTxId ? xp : 0,
+			const credited = creditTx(tx, recipient.id, {
+				eco,
+				xp,
+				kind: 'grant',
+				source: { type: 'reward_grant', id: grant.id },
+				actorId: input.actorUserId,
 				reason,
-				offcoinEcoTxId: ecoTxId,
-				offcoinXpTxId: xpTxId
+				at: now
 			});
-		}
-		return {
-			ok: false,
-			error: ecoTxId
-				? xpTxId
-					? 'The grant landed but recording it failed — check Offcoin before regranting'
-					: 'The ECO went through but the XP did not — recorded, please check Offcoin'
-				: 'Offcoin rejected the grant'
-		};
+			return { grantId: grant.id, credited };
+		}));
+	} catch (err) {
+		if (err instanceof GrantRefused) return { ok: false, error: err.message };
+		apiLogger.error({ err, recipientId: recipient.id }, 'Grant failed');
+		return { ok: false, error: 'The grant could not be saved — nothing was given. Try again.' };
 	}
 
-	const [row] = await db
-		.insert(rewardGrants)
-		.values({
-			recipientUserId: recipient.id,
-			actorUserId: input.actorUserId,
-			eco,
-			xp,
-			reason,
-			offcoinEcoTxId: ecoTxId,
-			offcoinXpTxId: xpTxId
-		})
-		.returning();
+	void promoteAfterCredit(credited);
+
+	const { from, to } = levelChange(credited.before, credited.after);
+	const levelledUp = to > from;
+	const newLevel = to;
 
 	// Receiving recognition is participation — someone did something to earn it.
-	void recordParticipation(recipient.id, 'offcoin_xp');
+	void recordParticipation(recipient.id, 'xp');
 
-	await announce(row.id, {
+	await announce(grantId, {
 		recipient: recipient.displayName?.trim() || recipient.name,
 		actor: actor?.displayName?.trim() || actor?.name || 'A steward',
 		eco,
@@ -232,18 +188,17 @@ export async function grantReward(input: GrantInput): Promise<GrantResult> {
 	});
 
 	apiLogger.info(
-		{ grantId: row.id, recipientId: recipient.id, actorUserId: input.actorUserId, eco, xp },
+		{ grantId, recipientId: recipient.id, actorUserId: input.actorUserId, eco, xp },
 		'Reward granted'
 	);
 
-	return { ok: true, grantId: row.id, eco, xp, levelledUp, newLevel };
+	return { ok: true, grantId, eco, xp, levelledUp, newLevel };
 }
 
 /**
  * Post the grant to Discord.
  *
- * Best-effort: a Discord outage must not undo a grant that already landed in
- * Offcoin. `announcedAt` records whether it got through, so a missing post is
+ * Best-effort: a Discord outage must not undo a grant that already landed. `announcedAt` records whether it got through, so a missing post is
  * visible rather than assumed.
  */
 async function announce(

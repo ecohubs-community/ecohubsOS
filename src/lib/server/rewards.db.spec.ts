@@ -1,32 +1,24 @@
 /**
  * grantReward against a real database.
  *
- * The pure maths lives in rewards.spec.ts. What needs a database is the audit
- * row — specifically what gets written when a grant only half completes, since
- * that row is both the record of what a member received and the input to the
+ * The pure maths lives in rewards.spec.ts. What needs a database is the grant
+ * row and its ledger credit — which must land together or not at all, since
+ * the grant row is both the record of who gave what and the input to the
  * actor's daily cap.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createTestDb, seedUser } from './test/fixture';
-import { eq } from 'drizzle-orm';
+import { createTestDb, seedUser, withFailingInserts } from './test/fixture';
+import { and, eq } from 'drizzle-orm';
 import * as schema from './db/schema';
+import { POLICY } from '$lib/policy';
 
-const { db } = createTestDb();
+const { db, client } = createTestDb();
 vi.mock('$lib/server/db', () => ({ db }));
 
-class NotFound extends Error {}
-vi.mock('@offcoin/sdk', () => ({ NotFoundError: NotFound }));
-
-const members = vi.hoisted(() => ({ addTokens: vi.fn(), addXp: vi.fn() }));
-// Controllable so the tests can drive resolution failure, which is what decides
-// whether a grant is refused before either non-idempotent call goes out. The
-// two-alias fallback behind it is covered in offcoin.spec.ts.
-const resolveMemberAlias = vi.hoisted(() => vi.fn());
-vi.mock('$lib/server/offcoin', () => ({
-	getOffcoinClient: () => ({ members }),
-	memberAlias: (id: string) => `puckstack:ws:${id}`,
-	resolveMemberAlias
+const promotion = vi.hoisted(() => ({
+	promoteIfEligible: vi.fn(async () => ({ kind: 'not_eligible' as const }))
 }));
+vi.mock('$lib/server/promotion', () => promotion);
 
 const discord = vi.hoisted(() => ({ sendDiscordMessage: vi.fn(async () => true) }));
 vi.mock('$lib/server/discord', () => discord);
@@ -37,14 +29,6 @@ const REASON = 'Ran the community call all quarter';
 
 beforeEach(() => {
 	vi.clearAllMocks();
-	resolveMemberAlias.mockImplementation(async (id: string) => `puckstack:ws:${id}`);
-	members.addTokens.mockResolvedValue({ transactionId: 'eco-tx' });
-	members.addXp.mockResolvedValue({
-		transactionId: 'xp-tx',
-		newXp: 150,
-		level: 3,
-		previousLevel: 2
-	});
 	discord.sendDiscordMessage.mockResolvedValue(true);
 });
 
@@ -53,17 +37,34 @@ function grantsBy(actorUserId: string) {
 	return db
 		.select()
 		.from(schema.rewardGrants)
-		.where(eq(schema.rewardGrants.actorUserId, actorUserId));
+		.where(eq(schema.rewardGrants.actorUserId, actorUserId))
+		.all();
 }
 
-async function pair() {
+function ledgerFor(userId: string) {
+	return db
+		.select()
+		.from(schema.ledgerEntries)
+		.where(eq(schema.ledgerEntries.userId, userId))
+		.all();
+}
+
+function totals(userId: string) {
+	return db
+		.select({ eco: schema.user.eco, xp: schema.user.xp })
+		.from(schema.user)
+		.where(eq(schema.user.id, userId))
+		.get();
+}
+
+async function pair(recipientOver: Partial<typeof schema.user.$inferInsert> = {}) {
 	const actor = await seedUser(db);
-	const recipient = await seedUser(db);
+	const recipient = await seedUser(db, recipientOver);
 	return { actor, recipient };
 }
 
 describe('a grant that completes', () => {
-	it('records both halves and reports the level-up', async () => {
+	it('writes the grant row and a ledger credit pointing at it', async () => {
 		const { actor, recipient } = await pair();
 
 		const result = await grantReward({
@@ -73,14 +74,51 @@ describe('a grant that completes', () => {
 			reason: REASON
 		});
 
+		expect(result).toMatchObject({ ok: true, eco: 10, xp: 15 });
+		const [grant] = grantsBy(actor.id);
+		expect(grant).toMatchObject({ eco: 10, xp: 15 });
+		expect(ledgerFor(recipient.id)).toEqual([
+			expect.objectContaining({
+				eco: 10,
+				xp: 15,
+				kind: 'grant',
+				sourceType: 'reward_grant',
+				sourceId: grant.id,
+				actorId: actor.id,
+				reason: REASON
+			})
+		]);
+		expect(totals(recipient.id)).toEqual({ eco: 10, xp: 15 });
+	});
+
+	it('pays a member who never had a Puckstack id', async () => {
+		const { actor, recipient } = await pair({ puckstackUserId: null });
+
+		const result = await grantReward({
+			recipientUserId: recipient.id,
+			actorUserId: actor.id,
+			eco: 20,
+			reason: REASON
+		});
+
 		expect(result.ok).toBe(true);
-		expect(result.levelledUp).toBe(true);
-		const [row] = await grantsBy(actor.id);
-		expect(row).toMatchObject({
+		expect(totals(recipient.id)).toEqual({ eco: 20, xp: 30 });
+	});
+
+	it('reports a level-up from the ledger and starts promotion', async () => {
+		const { actor, recipient } = await pair({ xp: 90 });
+
+		const result = await grantReward({
+			recipientUserId: recipient.id,
+			actorUserId: actor.id,
 			eco: 10,
-			xp: 15,
-			offcoinEcoTxId: 'eco-tx',
-			offcoinXpTxId: 'xp-tx'
+			reason: REASON
+		});
+
+		expect(result).toMatchObject({ ok: true, levelledUp: true, newLevel: 1 });
+		expect(promotion.promoteIfEligible).toHaveBeenCalledWith(recipient.id);
+		expect(discord.sendDiscordMessage).toHaveBeenCalledWith({
+			content: expect.stringContaining('**Level 1**')
 		});
 	});
 
@@ -97,141 +135,99 @@ describe('a grant that completes', () => {
 	});
 });
 
-describe('a grant that only half completes', () => {
-	it('records the ECO alone when the XP call fails', async () => {
+describe('the daily cap', () => {
+	it('refuses a grant that would pass it, writing nothing', async () => {
 		const { actor, recipient } = await pair();
-		members.addXp.mockRejectedValue(new Error('offcoin down'));
+		const cap = POLICY.grants.maxXpPerActorPerDay;
+		// Fill the actor's day to 15 XP short of the cap.
+		await db.insert(schema.rewardGrants).values({
+			recipientUserId: recipient.id,
+			actorUserId: actor.id,
+			eco: 0,
+			xp: cap - 15,
+			reason: 'earlier today'
+		});
 
 		const result = await grantReward({
 			recipientUserId: recipient.id,
 			actorUserId: actor.id,
-			eco: 10,
+			eco: 20,
 			reason: REASON
 		});
 
-		expect(result.ok).toBe(false);
-		const [row] = await grantsBy(actor.id);
-		expect(row).toMatchObject({ eco: 10, xp: 0, offcoinEcoTxId: 'eco-tx', offcoinXpTxId: null });
+		expect(result).toEqual({
+			ok: false,
+			error: 'That would pass your daily limit — 15 XP left today'
+		});
+		expect(ledgerFor(recipient.id)).toHaveLength(0);
 	});
 
-	it('still records XP that landed before a later failure', async () => {
-		// The regression. The snapshot write sits after both Offcoin calls, so a
-		// database hiccup throws with the XP already granted. Recording xp: 0
-		// there understates what the member received and leaves room under the
-		// actor's daily cap for XP that has already gone out.
+	it('lets only one of two grants sent at once through when both would pass it', async () => {
 		const { actor, recipient } = await pair();
-		const realUpdate = db.update.bind(db);
-		const spy = vi.spyOn(db, 'update').mockImplementationOnce(() => {
-			throw new Error('database is locked');
-		});
-
-		const result = await grantReward({
+		const cap = POLICY.grants.maxXpPerActorPerDay;
+		await db.insert(schema.rewardGrants).values({
 			recipientUserId: recipient.id,
 			actorUserId: actor.id,
-			eco: 10,
-			reason: REASON
+			eco: 0,
+			xp: cap - 60,
+			reason: 'earlier today'
 		});
-		spy.mockRestore();
-		void realUpdate;
 
-		expect(result.ok).toBe(false);
-		const [row] = await grantsBy(actor.id);
-		expect(row).toMatchObject({
-			eco: 10,
-			xp: 15,
-			offcoinEcoTxId: 'eco-tx',
-			offcoinXpTxId: 'xp-tx'
-		});
-		expect(await xpGrantedToday(actor.id)).toBe(15);
+		const results = await Promise.all([
+			grantReward({
+				recipientUserId: recipient.id,
+				actorUserId: actor.id,
+				eco: 26,
+				reason: REASON
+			}),
+			grantReward({ recipientUserId: recipient.id, actorUserId: actor.id, eco: 26, reason: REASON })
+		]);
+
+		expect(results.filter((r) => r.ok)).toHaveLength(1);
+		expect(ledgerFor(recipient.id)).toHaveLength(1);
+		expect(await xpGrantedToday(actor.id)).toBe(cap - 60 + 39);
 	});
+});
 
-	it('sends nothing when no alias resolves, and says the record is missing', async () => {
+describe('a grant that fails to save', () => {
+	it('leaves neither the grant row nor the credit behind', async () => {
 		const { actor, recipient } = await pair();
-		resolveMemberAlias.mockRejectedValue(new NotFound('Member not found'));
 
-		const result = await grantReward({
-			recipientUserId: recipient.id,
-			actorUserId: actor.id,
-			eco: 10,
-			reason: REASON
+		let result;
+		await withFailingInserts(client, 'ledger_entries', async () => {
+			result = await grantReward({
+				recipientUserId: recipient.id,
+				actorUserId: actor.id,
+				eco: 10,
+				reason: REASON
+			});
 		});
 
-		expect(result.ok).toBe(false);
-		expect(result.error).toContain('no Offcoin record');
-		expect(members.addTokens).not.toHaveBeenCalled();
-		expect(members.addXp).not.toHaveBeenCalled();
-		expect(await grantsBy(actor.id)).toHaveLength(0);
-	});
-
-	it('distinguishes an outage from a missing member', async () => {
-		// Both refuse the grant, but only one is a statement about the member.
-		// Telling a steward "no Offcoin record" during an outage sends them off to
-		// repair a link that was never broken.
-		const { actor, recipient } = await pair();
-		resolveMemberAlias.mockRejectedValue(new Error('connection reset'));
-
-		const result = await grantReward({
-			recipientUserId: recipient.id,
-			actorUserId: actor.id,
-			eco: 10,
-			reason: REASON
-		});
-
-		expect(result.ok).toBe(false);
-		expect(result.error).toContain('unreachable');
-		expect(members.addTokens).not.toHaveBeenCalled();
-	});
-
-	it('writes nothing when Offcoin refuses the first call', async () => {
-		const { actor, recipient } = await pair();
-		members.addTokens.mockRejectedValue(new Error('rejected'));
-
-		const result = await grantReward({
-			recipientUserId: recipient.id,
-			actorUserId: actor.id,
-			eco: 10,
-			reason: REASON
-		});
-
-		expect(result.ok).toBe(false);
-		expect(await grantsBy(actor.id)).toHaveLength(0);
+		expect(result).toMatchObject({ ok: false });
+		expect(grantsBy(actor.id)).toHaveLength(0);
+		expect(totals(recipient.id)).toEqual({ eco: 0, xp: 0 });
+		expect(discord.sendDiscordMessage).not.toHaveBeenCalled();
 	});
 });
 
 describe('who may receive', () => {
 	it('refuses a member who has left', async () => {
-		const actor = await seedUser(db);
-		const gone = await seedUser(db, { membershipStatus: 'exited' });
+		const { actor, recipient } = await pair({ membershipStatus: 'exited' });
 
 		const result = await grantReward({
-			recipientUserId: gone.id,
+			recipientUserId: recipient.id,
 			actorUserId: actor.id,
 			eco: 10,
 			reason: REASON
 		});
 
 		expect(result.ok).toBe(false);
-		expect(members.addTokens).not.toHaveBeenCalled();
-	});
-
-	it('refuses someone who has not connected Offcoin', async () => {
-		const actor = await seedUser(db);
-		const unlinked = await seedUser(db, { puckstackUserId: null });
-
-		const result = await grantReward({
-			recipientUserId: unlinked.id,
-			actorUserId: actor.id,
-			eco: 10,
-			reason: REASON
-		});
-
-		expect(result.ok).toBe(false);
-		expect(members.addTokens).not.toHaveBeenCalled();
+		expect(ledgerFor(recipient.id)).toHaveLength(0);
 	});
 
 	it('refuses NaN, the one amount every other check lets through', async () => {
 		// NaN <= 0, NaN > max and the daily-cap comparison are all false, so
-		// without an explicit guard it reaches Offcoin with the amount intact.
+		// without an explicit guard it would reach the ledger.
 		const { actor, recipient } = await pair();
 
 		const result = await grantReward({
@@ -242,8 +238,7 @@ describe('who may receive', () => {
 		});
 
 		expect(result.ok).toBe(false);
-		expect(members.addTokens).not.toHaveBeenCalled();
-		expect(await grantsBy(actor.id)).toHaveLength(0);
+		expect(grantsBy(actor.id)).toHaveLength(0);
 	});
 
 	it('refuses an infinite amount via the per-grant ceiling', async () => {
@@ -259,10 +254,9 @@ describe('who may receive', () => {
 		});
 
 		expect(result.error).toContain('cannot exceed');
-		expect(members.addTokens).not.toHaveBeenCalled();
 	});
 
-	it('refuses a self-grant before touching Offcoin', async () => {
+	it('refuses a self-grant', async () => {
 		const actor = await seedUser(db);
 
 		const result = await grantReward({
@@ -273,6 +267,12 @@ describe('who may receive', () => {
 		});
 
 		expect(result.ok).toBe(false);
-		expect(members.addTokens).not.toHaveBeenCalled();
+		expect(
+			db
+				.select()
+				.from(schema.ledgerEntries)
+				.where(and(eq(schema.ledgerEntries.userId, actor.id)))
+				.all()
+		).toHaveLength(0);
 	});
 });
