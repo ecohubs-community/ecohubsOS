@@ -32,7 +32,14 @@ export function experienceTags(
 	const fixed = parseStringArray(u.experienceAreas)
 		.map(areaLabel)
 		.filter((l): l is string => !!l);
-	return [...fixed, ...parseStringArray(u.experienceCustom)];
+	// A member's own tag can repeat an area's label; show it once (the tags are keyed).
+	const seen = new Set<string>();
+	return [...fixed, ...parseStringArray(u.experienceCustom)].filter((tag) => {
+		const key = tag.toLowerCase();
+		if (seen.has(key)) return false;
+		seen.add(key);
+		return true;
+	});
 }
 
 /** One short line for the card: what they'd contribute, else the start of the bio. */

@@ -174,6 +174,10 @@ export function createContactRequest(
 				sentLastDay: counts.sentLastDay
 			});
 			if (!decision.ok) throw new ContactRequestError(decision.status, decision.message);
+			// One grant per pair, so Stop sharing always has a single thing to close.
+			if (counts.accepted) {
+				throw new ContactRequestError(409, 'This member already shares contact details with you.');
+			}
 
 			const request = tx
 				.insert(contactRequests)
@@ -224,6 +228,19 @@ export function actOnContactRequest(
 			.get();
 		if (!request) {
 			throw new ContactRequestError(409, 'This request has already been answered or has closed.');
+		}
+		// Stop sharing ends every grant between the two, in case older data holds more than one.
+		if (action === 'revoke') {
+			tx.update(contactRequests)
+				.set({ status: result.next })
+				.where(
+					and(
+						eq(contactRequests.requesterId, row.requesterId),
+						eq(contactRequests.receiverId, row.receiverId),
+						eq(contactRequests.status, 'accepted')
+					)
+				)
+				.run();
 		}
 		const requester = loadParty(tx, row.requesterId);
 		const receiver = loadParty(tx, row.receiverId);

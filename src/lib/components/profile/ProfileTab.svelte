@@ -39,7 +39,9 @@
 
 	let busy = $state(false);
 	let problem = $state<string | null>(null);
-	let saved = $state(false);
+	// "Saved." holds only while the form still matches what was sent.
+	let savedAs = $state<string | null>(null);
+	const saved = $derived(savedAs !== null && savedAs === JSON.stringify(draft()));
 
 	const fromApp = (field: string) => tagged.includes(field);
 
@@ -48,10 +50,7 @@
 		return list.length >= max ? list : [...list, item];
 	}
 
-	async function save() {
-		busy = true;
-		problem = null;
-		saved = false;
+	function draft(): Record<string, unknown> {
 		const body: Record<string, unknown> = {
 			displayName: form.displayName,
 			bio: form.bio,
@@ -66,20 +65,30 @@
 			profileValues: form.profileValues
 		};
 		if (canSetSchedulingLink) body.meetingSchedulingUrl = form.meetingSchedulingUrl;
+		return body;
+	}
+
+	async function save() {
+		busy = true;
+		problem = null;
+		savedAs = null;
+		// Fields stay editable while saving, so work from what was sent.
+		const sent = structuredClone($state.snapshot(form));
+		const body = draft();
 		problem = await patchProfile(body);
 		if (!problem) {
 			tagged = [];
-			saved = true;
+			savedAs = JSON.stringify(body);
 			if (auth.user) {
 				auth.setUser({
 					...auth.user,
-					displayName: form.displayName.trim() || null,
-					bio: form.bio.trim() || null,
-					languages: joinLanguages(form.languages) || null,
-					location: form.location.trim() || null,
-					contribution: form.contribution.trim() || null,
+					displayName: sent.displayName.trim() || null,
+					bio: sent.bio.trim() || null,
+					languages: joinLanguages(sent.languages) || null,
+					location: sent.location.trim() || null,
+					contribution: sent.contribution.trim() || null,
 					...(canSetSchedulingLink
-						? { meetingSchedulingUrl: form.meetingSchedulingUrl.trim() || null }
+						? { meetingSchedulingUrl: sent.meetingSchedulingUrl.trim() || null }
 						: {})
 				});
 			}
@@ -104,10 +113,12 @@
 		<h2 class="mb-[18px] font-serif text-[21px] font-medium">Photo and name</h2>
 		<PhotoField {avatar} {initials} />
 		<label class="mt-5 flex flex-col gap-1.5 text-[14.5px] font-semibold"
-			>Name members see
+			><span
+				>Name members see {#if fromApp('displayName')}<FromApplication />{/if}</span
+			>
 			<input
 				bind:value={form.displayName}
-				maxlength={100}
+				maxlength={PROFILE_LIMITS.displayName}
 				autocomplete="name"
 				class="field max-w-[420px] font-normal"
 			/>

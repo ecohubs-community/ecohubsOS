@@ -34,7 +34,8 @@
 	}
 
 	function onkeydown(e: KeyboardEvent) {
-		if (e.key === 'Enter') {
+		// Enter that confirms an input-method candidate isn't a new tag.
+		if (e.key === 'Enter' && !e.isComposing) {
 			e.preventDefault();
 			add();
 		}

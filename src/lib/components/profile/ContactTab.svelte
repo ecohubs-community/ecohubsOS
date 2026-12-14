@@ -67,7 +67,11 @@
 
 	let busy = $state(false);
 	let problem = $state<string | null>(null);
-	let saved = $state(false);
+	// "Saved." holds only while the form still matches what was sent. An empty
+	// email means the account email, so both read the same.
+	let savedAs = $state<string | null>(null);
+	const key = (f: typeof form) => JSON.stringify({ ...f, email: f.email.trim() || accountEmail });
+	const saved = $derived(savedAs !== null && savedAs === key(form));
 	let stopping = $state<string | null>(null);
 	let stopProblem = $state<string | null>(null);
 
@@ -88,16 +92,17 @@
 	async function save() {
 		busy = true;
 		problem = null;
-		saved = false;
+		savedAs = null;
+		const sent = { ...form };
 		problem = await patchProfile({
-			contactMode: form.mode,
-			contactEmail: form.email,
-			discordUsername: form.discordUsername,
-			whatsapp: form.whatsapp,
-			telegram: form.telegram
+			contactMode: sent.mode,
+			contactEmail: sent.email,
+			discordUsername: sent.discordUsername,
+			whatsapp: sent.whatsapp,
+			telegram: sent.telegram
 		});
 		if (!problem) {
-			saved = true;
+			savedAs = key(sent);
 			if (!form.email.trim()) form.email = accountEmail;
 			await invalidateAll();
 		}
@@ -237,6 +242,12 @@
 			<p class="mt-3 text-[14px] leading-normal text-stone-600">
 				Your setting is Nobody, so they don’t see your details right now either. They will again if
 				you choose Members who ask first.
+			</p>
+		{:else if savedMode === 'all' && sharing.length > 0}
+			<p class="mt-3 text-[14px] leading-normal text-stone-600">
+				Your setting is All members, so every member sees your details, these members too. Stopping
+				only ends the accepted request. To hide your details, choose Members who ask first or Nobody
+				and save.
 			</p>
 		{/if}
 		{#if stopProblem}

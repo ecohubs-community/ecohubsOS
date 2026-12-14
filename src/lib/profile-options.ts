@@ -128,7 +128,10 @@ export const PROFILE_LIMITS = {
 	languageTag: 40,
 	languages: 200,
 	whyJoined: 1000,
-	hopingToLearn: 1000
+	hopingToLearn: 1000,
+	displayName: 100,
+	location: 200,
+	contribution: 2000
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -233,6 +236,33 @@ function str(v: unknown): string {
 }
 
 /**
+ * Shorten to what the profile accepts, at a word break, so a long answer
+ * doesn't make the whole Profile tab fail to save. The full answer stays on
+ * the application.
+ */
+function fit(v: unknown, max: number): string {
+	const s = str(v);
+	if (s.length <= max) return s;
+	return (
+		s
+			.slice(0, max - 1)
+			.replace(/\s+\S*$/, '')
+			.trimEnd() + '…'
+	);
+}
+
+/** Keep only language tags the profile accepts, within the total length. */
+function fitLanguages(v: unknown): string {
+	const kept: string[] = [];
+	for (const tag of parseLanguages(str(v))) {
+		if (tag.length > PROFILE_LIMITS.languageTag) continue;
+		if (joinLanguages([...kept, tag]).length > PROFILE_LIMITS.languages) break;
+		kept.push(tag);
+	}
+	return joinLanguages(kept);
+}
+
+/**
  * Map an application's form data onto the profile's fields. Unknown or
  * malformed answers are dropped rather than guessed at.
  *
@@ -268,12 +298,12 @@ export function mapApplication(
 	const time = TIME_BY_APPLICATION.get(norm(str(formData.timeAvailability)));
 
 	return {
-		displayName: fullName.trim(),
-		location: str(formData.location),
-		languages: str(formData.languages),
-		contribution: str(formData.contribution),
-		whyJoined: str(formData.motivation),
-		hopingToLearn: str(formData.receiveLearn),
+		displayName: fit(fullName, PROFILE_LIMITS.displayName),
+		location: fit(formData.location, PROFILE_LIMITS.location),
+		languages: fitLanguages(formData.languages),
+		contribution: fit(formData.contribution, PROFILE_LIMITS.contribution),
+		whyJoined: fit(formData.motivation, PROFILE_LIMITS.whyJoined),
+		hopingToLearn: fit(formData.receiveLearn, PROFILE_LIMITS.hopingToLearn),
 		timePerWeek: time?.id ?? null,
 		experienceAreas: areas,
 		experienceCustom: custom,

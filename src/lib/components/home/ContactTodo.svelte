@@ -4,11 +4,19 @@
 	import { firstName, initials } from '$lib/members';
 	import type { Todo, ContactTodoDetail } from '$lib/todo';
 
-	let { item, contact }: { item: Todo; contact: ContactTodoDetail } = $props();
+	let {
+		item,
+		contact,
+		onanswer
+	}: {
+		item: Todo;
+		contact: ContactTodoDetail;
+		/** Home drops the request from the list and shows the confirmation. */
+		onanswer: (first: string, accepted: boolean) => void;
+	} = $props();
 
 	const first = $derived(firstName(contact.requester.name));
 
-	let answer = $state<'accepted' | 'declined' | null>(null);
 	let busy = $state(false);
 	let problem = $state<string | null>(null);
 
@@ -26,7 +34,7 @@
 				problem = data.message ?? 'That didn’t work. Try again in a moment.';
 				return;
 			}
-			answer = action === 'accept' ? 'accepted' : 'declined';
+			onanswer(first, action === 'accept');
 		} catch {
 			problem = 'That didn’t work. Check your connection and try again.';
 		} finally {
@@ -55,40 +63,25 @@
 		“{contact.note}”
 	</p>
 
-	{#if answer}
-		<p
-			role="status"
-			class="mt-4 rounded-xl px-3.5 py-3 text-[14.5px] leading-normal {answer === 'accepted'
-				? 'bg-emerald-50 text-ecohubs-dark'
-				: 'bg-stone-100 text-stone-700'}"
+	<div class="mt-4 flex flex-wrap items-center gap-2.5">
+		<button
+			type="button"
+			class="btn-primary min-h-[46px]"
+			disabled={busy}
+			onclick={() => reply('accept')}>Accept</button
 		>
-			{answer === 'accepted'
-				? `Accepted. ${first} got an email and can now see your contact details.`
-				: 'Declined. The request is closed.'}
-			<a href="{resolve('/(app)/profile')}?tab=contact" class="link">Sharing with</a> lists everyone who
-			can see them.
-		</p>
-	{:else}
-		<div class="mt-4 flex flex-wrap items-center gap-2.5">
-			<button
-				type="button"
-				class="btn-primary min-h-[46px]"
-				disabled={busy}
-				onclick={() => reply('accept')}>Accept</button
-			>
-			<button
-				type="button"
-				class="btn-secondary min-h-[46px]"
-				disabled={busy}
-				onclick={() => reply('decline')}>Decline</button
-			>
-			<span class="flex-[1_1_240px] text-[13px] leading-snug text-stone-600">
-				If you accept, {first} sees your details and gets an email. If you decline, {first} isn’t told,
-				and it counts as one of their three requests.
-			</span>
-		</div>
-		{#if problem}
-			<p role="alert" class="mt-3 text-[13.5px] text-rose-800">{problem}</p>
-		{/if}
+		<button
+			type="button"
+			class="btn-secondary min-h-[46px]"
+			disabled={busy}
+			onclick={() => reply('decline')}>Decline</button
+		>
+		<span class="flex-[1_1_240px] text-[13px] leading-snug text-stone-600">
+			If you accept, {first} sees your details and gets an email. If you decline, {first} isn’t told,
+			and it counts as one of their three requests.
+		</span>
+	</div>
+	{#if problem}
+		<p role="alert" class="mt-3 text-[13.5px] text-rose-800">{problem}</p>
 	{/if}
 </li>

@@ -57,11 +57,17 @@
 	);
 
 	let walletCopied = $state(false);
+	let walletProblem = $state(false);
 	async function copyWallet() {
 		if (!data.walletAddress) return;
-		await navigator.clipboard.writeText(data.walletAddress).catch(() => {});
-		walletCopied = true;
-		setTimeout(() => (walletCopied = false), 2000);
+		walletProblem = false;
+		try {
+			await navigator.clipboard.writeText(data.walletAddress);
+			walletCopied = true;
+			setTimeout(() => (walletCopied = false), 2000);
+		} catch {
+			walletProblem = true;
+		}
 	}
 </script>
 
@@ -175,6 +181,12 @@
 								onclick={copyWallet}>{walletCopied ? 'Copied' : 'Copy'}</button
 							>
 						</dd>
+						{#if walletProblem}
+							<dd role="alert" class="mt-1 text-[13px] text-rose-800">
+								Copying didn’t work. The full address is
+								<span class="font-mono [overflow-wrap:anywhere]">{data.walletAddress}</span>.
+							</dd>
+						{/if}
 					</div>
 				{/if}
 			</dl>

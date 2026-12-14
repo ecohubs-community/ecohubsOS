@@ -16,7 +16,9 @@
 
 	let busy = $state(false);
 	let problem = $state<string | null>(null);
-	let saved = $state(false);
+	// "Saved." holds only while the cards still match what was sent.
+	let savedAs = $state<string | null>(null);
+	const saved = $derived(savedAs !== null && savedAs === JSON.stringify(draft()));
 
 	const full = $derived(cards.length >= PROFILE_LIMITS.projects);
 
@@ -24,17 +26,24 @@
 		if (!full) cards.push({ title: '', description: '', url: '', key: nextKey++ });
 	}
 
+	const isEmpty = (c: Project) => !c.title.trim() && !c.description.trim() && !c.url.trim();
+
+	/** What a save sends. Cards left completely empty are dropped. */
+	function draft(): Project[] {
+		return cards
+			.filter((c) => !isEmpty(c))
+			.map(({ title, description, url }) => ({ title, description, url }));
+	}
+
 	async function save() {
 		busy = true;
 		problem = null;
-		saved = false;
-		problem = await patchProfile({
-			projects: cards.map(({ title, description, url }) => ({ title, description, url }))
-		});
+		savedAs = null;
+		const projects = draft();
+		problem = await patchProfile({ projects });
 		if (!problem) {
-			saved = true;
-			// Cards left completely empty are dropped on save.
-			cards = cards.filter((c) => c.title.trim() || c.description.trim() || c.url.trim());
+			savedAs = JSON.stringify(projects);
+			cards = cards.filter((c) => !isEmpty(c));
 			await invalidateAll();
 		}
 		busy = false;

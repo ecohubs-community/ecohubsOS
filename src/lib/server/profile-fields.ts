@@ -96,9 +96,11 @@ function tagList(label: string, maxCount: number, maxLength: number) {
 			if (!tag) continue;
 			if (tag.length > maxLength)
 				throw new FieldError(`${label}: each can be at most ${maxLength} characters.`);
-			if (!out.some((t) => t.toLowerCase() === tag.toLowerCase())) out.push(tag);
+			if (out.some((t) => t.toLowerCase() === tag.toLowerCase())) continue;
+			out.push(tag);
+			// Stop at the first tag over the limit rather than scanning a huge list.
+			if (out.length > maxCount) throw new FieldError(`${label}: at most ${maxCount}.`);
 		}
-		if (out.length > maxCount) throw new FieldError(`${label}: at most ${maxCount}.`);
 		return out.length ? JSON.stringify(out) : null;
 	};
 }
@@ -154,9 +156,9 @@ function projects(value: unknown): string | null {
 		if (!t && !d && !u) continue;
 		if (!t) throw new FieldError('Each project needs a title.');
 		out.push({ title: t, description: d ?? '', url: u ?? '' });
+		if (out.length > PROFILE_LIMITS.projects)
+			throw new FieldError(`A profile shows at most ${PROFILE_LIMITS.projects} projects.`);
 	}
-	if (out.length > PROFILE_LIMITS.projects)
-		throw new FieldError(`A profile shows at most ${PROFILE_LIMITS.projects} projects.`);
 	return out.length ? JSON.stringify(out) : null;
 }
 
@@ -238,18 +240,18 @@ function boolean(label: string) {
 
 export const PROFILE_FIELDS: Record<string, FieldSpec> = {
 	// Profile tab
-	displayName: { column: 'displayName', validate: text('Name', MAX_LENGTHS.displayName) },
+	displayName: { column: 'displayName', validate: text('Name', PROFILE_LIMITS.displayName) },
 	bio: { column: 'bio', validate: text('Bio', MAX_LENGTHS.bio) },
 	whyJoined: {
 		column: 'whyJoined',
 		validate: text('Why you joined', PROFILE_LIMITS.whyJoined)
 	},
-	location: { column: 'location', validate: text('Location', MAX_LENGTHS.location) },
+	location: { column: 'location', validate: text('Location', PROFILE_LIMITS.location) },
 	timePerWeek: { column: 'timePerWeek', validate: oneOf('Time per week', isTimeOption) },
 	languages: { column: 'languages', validate: languages },
 	contribution: {
 		column: 'contribution',
-		validate: text('What you would like to contribute', MAX_LENGTHS.contribution)
+		validate: text('What you would like to contribute', PROFILE_LIMITS.contribution)
 	},
 	experienceAreas: {
 		column: 'experienceAreas',

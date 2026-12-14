@@ -78,6 +78,26 @@ describe('mapApplication', () => {
 	});
 });
 
+describe('mapApplication lengths', () => {
+	it('shortens long answers to what the profile accepts, at a word break', () => {
+		const long = 'word '.repeat(300).trim();
+		const p = mapApplication({ motivation: long, receiveLearn: long, contribution: long });
+		expect(p.whyJoined.length).toBeLessThanOrEqual(1000);
+		expect(p.whyJoined.endsWith('word…')).toBe(true);
+		expect(p.hopingToLearn.length).toBeLessThanOrEqual(1000);
+		expect(p.contribution).toBe(long);
+	});
+
+	it('keeps only languages the profile accepts', () => {
+		const p = mapApplication({
+			languages: `English, ${'x'.repeat(41)}, ${Array.from({ length: 40 }, (_, i) => `Lang${i}`).join(', ')}`
+		});
+		expect(p.languages.startsWith('English, Lang0')).toBe(true);
+		expect(p.languages.length).toBeLessThanOrEqual(200);
+		expect(p.languages).not.toContain('xxx');
+	});
+});
+
 describe('languages as tags', () => {
 	it('splits comma-separated text, trimming and dropping duplicates', () => {
 		expect(parseLanguages(' Spanish, English,, spanish ,Catalan')).toEqual([

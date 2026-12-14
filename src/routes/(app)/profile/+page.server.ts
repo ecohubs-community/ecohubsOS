@@ -12,6 +12,7 @@ import { parseLanguages, parseProjects, parseStringArray } from '$lib/profile-op
 
 /** Profile-tab fields that can be filled in from the membership application. */
 export type PrefillField =
+	| 'displayName'
 	| 'location'
 	| 'languages'
 	| 'contribution'
@@ -54,7 +55,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 	}
 
 	const profile = {
-		displayName: me.displayName || app.displayName || me.name,
+		// The sign-in name is the last fallback and isn't tagged: it isn't from the application.
+		displayName: offer('displayName', me.displayName ?? '', app.displayName, blank) || me.name,
 		bio: me.bio ?? '',
 		whyJoined: offer('whyJoined', me.whyJoined ?? '', app.whyJoined, blank),
 		location: offer('location', me.location ?? '', app.location, blank),

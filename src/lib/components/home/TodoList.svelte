@@ -5,8 +5,14 @@
 	let {
 		items,
 		loading = false,
-		empty = 'Nothing is waiting on you.'
-	}: { items: Todo[]; loading?: boolean; empty?: string } = $props();
+		empty = 'Nothing is waiting on you.',
+		oncontactanswer = () => {}
+	}: {
+		items: Todo[];
+		loading?: boolean;
+		empty?: string;
+		oncontactanswer?: (requestId: string, first: string, accepted: boolean) => void;
+	} = $props();
 </script>
 
 {#if loading}
@@ -19,7 +25,12 @@
 	<ul class="card divide-y divide-stone-100 overflow-hidden">
 		{#each items as item (item.id)}
 			{#if item.contact}
-				<ContactTodo {item} contact={item.contact} />
+				{@const requestId = item.contact.requestId}
+				<ContactTodo
+					{item}
+					contact={item.contact}
+					onanswer={(first, accepted) => oncontactanswer(requestId, first, accepted)}
+				/>
 			{:else}
 				<li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-6 py-5">
 					<div class="min-w-0 flex-1">

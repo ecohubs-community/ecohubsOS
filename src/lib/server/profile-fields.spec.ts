@@ -80,6 +80,15 @@ describe('buildProfileUpdate', () => {
 		expect(fails({ experienceCustom: Array.from({ length: 11 }, (_, i) => `tag${i}`) })).toMatch(
 			/at most 10/
 		);
+		// Duplicates don't count; the eleventh distinct tag is refused straight away.
+		expect(
+			fails({
+				experienceCustom: [
+					...Array(30).fill('Same'),
+					...Array.from({ length: 20_000 }, (_, i) => `t${i}`)
+				]
+			})
+		).toMatch(/at most 10/);
 	});
 
 	describe('projects', () => {

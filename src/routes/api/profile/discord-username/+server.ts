@@ -1,5 +1,5 @@
 import { json, error } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import type { RequestHandler } from './$types';
 import { db } from '$lib/server/db';
 import { user } from '$lib/server/db/schema';
@@ -22,12 +22,27 @@ export const POST: RequestHandler = async ({ locals }) => {
 		return json({ discordUsername: me.discordUsername ?? null });
 	}
 
-	const discordUsername = await fetchDiscordUsername(me.discordUserId);
+	const looked = me.discordUserId;
+	const discordUsername = await fetchDiscordUsername(looked);
 	if (discordUsername) {
+		// The lookup takes a moment. Write only if nothing changed meanwhile: no
+		// username saved by hand, the same Discord account, and not an exit
+		// (which clears contact fields).
 		await db
 			.update(user)
 			.set({ discordUsername, updatedAt: new Date() })
-			.where(eq(user.id, locals.user.id));
+			.where(
+				and(
+					eq(user.id, locals.user.id),
+					isNull(user.discordUsername),
+					eq(user.discordUserId, looked),
+					ne(user.membershipStatus, 'exited')
+				)
+			);
 	}
-	return json({ discordUsername });
+	const now = await db.query.user.findFirst({
+		where: eq(user.id, locals.user.id),
+		columns: { discordUsername: true }
+	});
+	return json({ discordUsername: now?.discordUsername ?? null });
 };

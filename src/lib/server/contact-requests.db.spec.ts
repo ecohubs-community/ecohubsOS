@@ -290,6 +290,38 @@ describe('who may move a request where', () => {
 		expect(row?.answeredAt).not.toBeNull();
 	});
 
+	it('refuses a new request while one is accepted, and allows one after Stop sharing', async () => {
+		const { a, b, id } = await openRequest();
+		await call(act, b, { action: 'accept' }, { id });
+		expect(() => service.createContactRequest(a.id, b.id, 'Again')).toThrow(
+			expect.objectContaining({ status: 409 })
+		);
+		await call(act, b, { action: 'revoke' }, { id });
+		expect(() => service.createContactRequest(a.id, b.id, 'Again')).not.toThrow();
+	});
+
+	it('stops sharing on every accepted request between the two', async () => {
+		const { a, b, id } = await openRequest();
+		await call(act, b, { action: 'accept' }, { id });
+		// A second grant can only come from older data; the service refuses one now.
+		const older = db
+			.insert(schema.contactRequests)
+			.values({
+				requesterId: a.id,
+				receiverId: b.id,
+				note: 'Older',
+				status: 'accepted',
+				createdAt: done,
+				answeredAt: done
+			})
+			.returning()
+			.get();
+		await call(act, b, { action: 'revoke' }, { id });
+		const rows = await db.query.contactRequests.findMany();
+		expect(rows.map((r) => r.status).sort()).toEqual(['revoked', 'revoked']);
+		expect(rows.some((r) => r.id === older.id)).toBe(true);
+	});
+
 	it('answers an outsider as if the request did not exist', async () => {
 		const { outsider, id } = await openRequest();
 		expect((await call(act, outsider, { action: 'accept' }, { id })).status).toBe(404);

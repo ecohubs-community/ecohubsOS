@@ -6,6 +6,7 @@
 	import { offcoin } from '$lib/offcoin.svelte';
 	import { PUCKSTACK_URL } from '$lib/nav';
 	import TodoList from '$lib/components/home/TodoList.svelte';
+	import ContactAnswered from '$lib/components/home/ContactAnswered.svelte';
 	import { formatDay } from '$lib/members';
 	import {
 		voteTodos,
@@ -41,10 +42,16 @@
 		wayfinder.loaded ? (WAYFINDER_VIDEOS.find((v) => !wayfinder.hasWatched(v.id)) ?? null) : null
 	);
 
+	// Requests answered here leave the list; their confirmation shows above it.
+	let answered = $state<{ requestId: string; first: string; accepted: boolean }[]>([]);
+	const openRequests = $derived(
+		data.contactRequests.filter((r) => !answered.some((a) => a.requestId === r.id))
+	);
+
 	const todos = $derived(
 		sortTodos([
 			...(canVote ? voteTodos(proposals) : []),
-			...contactTodos(data.contactRequests, data.contactMode, formatDay),
+			...contactTodos(openRequests, data.contactMode, formatDay),
 			...learnTodo(nextVideo),
 			...(auth.user ? profileTodo({ avatar: auth.user.avatar, bio: auth.user.bio }) : [])
 		])
@@ -107,7 +114,20 @@
 					member.
 				</p>
 			{/if}
-			<TodoList items={todos} {loading} empty="You're all caught up." />
+			{#if answered.length > 0}
+				<div class="mb-4 flex flex-col gap-2.5">
+					{#each answered as a (a.requestId)}
+						<ContactAnswered first={a.first} accepted={a.accepted} />
+					{/each}
+				</div>
+			{/if}
+			<TodoList
+				items={todos}
+				{loading}
+				empty="You're all caught up."
+				oncontactanswer={(requestId, first, accepted) =>
+					(answered = [...answered, { requestId, first, accepted }])}
+			/>
 		</section>
 
 		{#if decided.length > 0}
