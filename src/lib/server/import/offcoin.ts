@@ -314,7 +314,6 @@ export function importOffcoin(opts: ImportOptions): ImportReport {
 	}
 
 	target.exec('BEGIN IMMEDIATE');
-	let committed = false;
 	try {
 		for (const { member, res } of toImport) {
 			const tokens = tokenTx.all(tenant.id, member.id) as OffcoinTx[];
@@ -447,11 +446,11 @@ export function importOffcoin(opts: ImportOptions): ImportReport {
 			target.exec('ROLLBACK');
 		} else {
 			target.exec('COMMIT');
-			committed = true;
 		}
 		return report;
 	} catch (err) {
-		if (!committed && target.inTransaction) target.exec('ROLLBACK');
+		// Nothing after COMMIT can throw, so an open transaction here is ours to undo.
+		if (target.inTransaction) target.exec('ROLLBACK');
 		throw err;
 	}
 }
