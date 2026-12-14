@@ -15,7 +15,7 @@
 import { db } from '$lib/server/db';
 import { rewardGrants, user as userTable } from '$lib/server/db/schema';
 import { and, desc, eq, gte } from 'drizzle-orm';
-import { POLICY } from '$lib/policy';
+import { POLICY, xpFromEco } from '$lib/policy';
 import { getOffcoinClient, resolveMemberAlias } from '$lib/server/offcoin';
 import { NotFoundError } from '@offcoin/sdk';
 import { sendDiscordMessage } from '$lib/server/discord';
@@ -25,15 +25,11 @@ import { apiLogger } from '$lib/server/logger';
 const DAY_MS = 86_400_000;
 
 /**
- * XP earned for a given ECO amount.
- *
- * Mirrors Puckstack's task rewards so the same contribution is worth the same
- * wherever it is recognised. Rounds half-up, matching what Puckstack actually
- * awards, and clamps at zero — Offcoin rejects non-positive amounts.
+ * XP earned for a given ECO amount. Lives in the isomorphic policy module so
+ * the task sizes table can use it too; re-exported here for existing callers.
+ * Clamps at zero — Offcoin rejects non-positive amounts.
  */
-export function xpFromEco(eco: number): number {
-	return Math.max(0, Math.round(eco * POLICY.grants.ecoToXpRatio));
-}
+export { xpFromEco };
 
 /** The largest ECO a single grant may carry, given both caps. */
 export function maxEcoPerGrant(): number {

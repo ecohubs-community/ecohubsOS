@@ -26,7 +26,7 @@ export interface WayfinderVideo {
 	/**
 	 * ECO paid the first time a member finishes this video, once ever. XP follows
 	 * at the community's usual ratio, so one number sets both — see
-	 * `xpFromEco` in $lib/server/rewards.
+	 * `xpFromEco` in $lib/policy.
 	 *
 	 * Per video rather than a flat rate, so the ten-minute introduction can be
 	 * worth more than a four-minute tour. Changing a value only affects future
