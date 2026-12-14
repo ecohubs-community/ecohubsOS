@@ -129,6 +129,38 @@ describe('promoteIfEligible', () => {
 		expect(events).toHaveLength(0);
 	});
 
+	it('stops when the member exits while Authentik is answering', async () => {
+		const u = await seedUser(db, { groups: asTrial, xp: XP });
+		authentik.getAuthentikUserByEmail.mockImplementation(async () => {
+			await db
+				.update(schema.user)
+				.set({ membershipStatus: 'exited' })
+				.where(eq(schema.user.id, u.id));
+			return 42;
+		});
+
+		expect(await promoteIfEligible(u.id)).toEqual({ kind: 'not_eligible' });
+		expect(authentik.addUserToAuthentikGroup).not.toHaveBeenCalled();
+		expect(JSON.parse((await reload(u.id)).groups!)).toEqual([]);
+	});
+
+	it('does not report a promotion someone else applied meanwhile', async () => {
+		const u = await seedUser(db, { groups: asTrial, xp: XP });
+		authentik.addUserToAuthentikGroup.mockImplementation(async () => {
+			await db
+				.update(schema.user)
+				.set({ groups: JSON.stringify([ROLE_GROUPS.member]) })
+				.where(eq(schema.user.id, u.id));
+		});
+
+		expect(await promoteIfEligible(u.id)).toEqual({ kind: 'not_eligible' });
+		const events = await db
+			.select()
+			.from(schema.membershipEvents)
+			.where(eq(schema.membershipEvents.userId, u.id));
+		expect(events).toHaveLength(0);
+	});
+
 	it('reports a missing Authentik user', async () => {
 		const u = await seedUser(db, { groups: asTrial, xp: XP });
 		authentik.getAuthentikUserByEmail.mockResolvedValue(null);

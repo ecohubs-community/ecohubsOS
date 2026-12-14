@@ -23,7 +23,7 @@
  */
 
 import { db } from '$lib/server/db';
-import { wayfinderWatches } from '$lib/server/db/schema';
+import { user as userTable, wayfinderWatches } from '$lib/server/db/schema';
 import { and, eq, isNull } from 'drizzle-orm';
 import { creditTx, promoteAfterCredit, type LedgerResult } from '$lib/server/ledger';
 import { xpFromEco } from '$lib/server/rewards';
@@ -62,10 +62,19 @@ export async function rewardVideoWatch(userId: string, videoId: string): Promise
 	const eco = video.rewardEco;
 	const xp = xpFromEco(eco);
 
-	let credited: LedgerResult | null;
+	let credited: LedgerResult | 'exited' | null;
 	try {
 		credited = db.transaction((tx) => {
 			const now = new Date();
+			// Someone who has left is not paid, and their balance was zeroed on
+			// the way out. Read inside the transaction so an exit cannot land
+			// between this check and the credit.
+			const status = tx
+				.select({ status: userTable.membershipStatus })
+				.from(userTable)
+				.where(eq(userTable.id, userId))
+				.get()?.status;
+			if (status === 'exited') return 'exited' as const;
 			// The claim. Conditional on `rewardClaimedAt` still being null, so if
 			// two requests race, exactly one gets a row back.
 			const [claimed] = tx
@@ -97,6 +106,7 @@ export async function rewardVideoWatch(userId: string, videoId: string): Promise
 		return { status: 'failed', reason: 'The reward could not be saved', partial: false };
 	}
 
+	if (credited === 'exited') return { status: 'skipped', reason: 'Member has left' };
 	if (!credited) return { status: 'already' };
 
 	void promoteAfterCredit(credited);

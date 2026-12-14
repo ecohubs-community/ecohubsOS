@@ -147,6 +147,17 @@ describe('the once-only guarantee', () => {
 		expect(ledgerFor(member.id)).toHaveLength(0);
 	});
 
+	it('does not pay a member who has left', async () => {
+		const member = await watcher({ membershipStatus: 'exited' });
+
+		expect(await rewardVideoWatch(member.id, WELCOME_VIDEO_ID)).toEqual({
+			status: 'skipped',
+			reason: 'Member has left'
+		});
+		expect(watchRow(member.id)?.rewardClaimedAt).toBeNull();
+		expect(ledgerFor(member.id)).toHaveLength(0);
+	});
+
 	it('refuses a video that is not in the catalogue', async () => {
 		const member = await watcher();
 

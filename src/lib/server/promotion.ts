@@ -97,15 +97,21 @@ async function grantMember(dbUser: typeof userTable.$inferSelect): Promise<Promo
 			return { kind: 'failed', error: 'No Authentik user for this email' };
 		}
 
+		// The lookups above took time: an exit or standby, or a manual promotion,
+		// may have landed since the eligibility read. Granting now would hand the
+		// Member group back to someone who has just left.
+		if (!stillEligible(userId)) return { kind: 'not_eligible' };
+
 		await addUserToAuthentikGroup(groupUuid, authentikUserPk);
 
 		// Mirror locally so the new rights apply before their next OIDC login.
 		// Re-read inside the transaction: the groups may have changed while
 		// Authentik was answering.
-		db.transaction((tx) => {
+		const mirrored = db.transaction((tx) => {
 			const fresh = tx.select().from(userTable).where(eq(userTable.id, userId)).get();
-			const groups = parseGroupsJson(fresh?.groups ?? dbUser.groups);
-			if (groups.includes(ROLE_GROUPS.member)) return;
+			if (!fresh || fresh.membershipStatus !== 'active') return false;
+			const groups = parseGroupsJson(fresh.groups);
+			if (groups.includes(ROLE_GROUPS.member)) return false;
 			const nextGroups = [...groups, ROLE_GROUPS.member];
 			// One transaction: a group without its audit row would never be
 			// repaired, because the next call sees a member and stops.
@@ -122,7 +128,9 @@ async function grantMember(dbUser: typeof userTable.$inferSelect): Promise<Promo
 					actorUserId: null // system-applied
 				})
 				.run();
+			return true;
 		});
+		if (!mirrored) return { kind: 'not_eligible' };
 
 		ledgerLogger.info({ userId, level }, 'Promoted to Member');
 		return { kind: 'promoted' };
@@ -130,6 +138,11 @@ async function grantMember(dbUser: typeof userTable.$inferSelect): Promise<Promo
 		ledgerLogger.error({ err, userId }, 'Promotion failed');
 		return { kind: 'failed', error: errorText(err) };
 	}
+}
+
+function stillEligible(userId: string): boolean {
+	const row = db.select().from(userTable).where(eq(userTable.id, userId)).get();
+	return !!row && isEligibleForPromotion(row, getLevel(row.xp));
 }
 
 function errorText(err: unknown): string {

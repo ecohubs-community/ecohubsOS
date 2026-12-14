@@ -74,7 +74,7 @@ describe('a grant that completes', () => {
 			reason: REASON
 		});
 
-		expect(result).toMatchObject({ ok: true, eco: 10, xp: 15 });
+		expect(result).toMatchObject({ ok: true, eco: 10, xp: 15, announced: true });
 		const [grant] = grantsBy(actor.id);
 		expect(grant).toMatchObject({ eco: 10, xp: 15 });
 		expect(ledgerFor(recipient.id)).toEqual([
@@ -88,6 +88,22 @@ describe('a grant that completes', () => {
 				reason: REASON
 			})
 		]);
+		expect(totals(recipient.id)).toEqual({ eco: 10, xp: 15 });
+	});
+
+	it('still lands when Discord is down, and says the post did not go out', async () => {
+		const { actor, recipient } = await pair();
+		discord.sendDiscordMessage.mockResolvedValue(false);
+
+		const result = await grantReward({
+			recipientUserId: recipient.id,
+			actorUserId: actor.id,
+			eco: 10,
+			reason: REASON
+		});
+
+		expect(result).toMatchObject({ ok: true, announced: false });
+		expect(grantsBy(actor.id)[0].announcedAt).toBeNull();
 		expect(totals(recipient.id)).toEqual({ eco: 10, xp: 15 });
 	});
 
@@ -222,6 +238,31 @@ describe('who may receive', () => {
 		});
 
 		expect(result.ok).toBe(false);
+		expect(ledgerFor(recipient.id)).toHaveLength(0);
+	});
+
+	it('refuses a member whose exit landed after the first read', async () => {
+		const { actor, recipient } = await pair({ membershipStatus: 'exited' });
+		// The pre-transaction read still sees them as active, as it would if the
+		// exit committed in between.
+		const findFirst = db.query.user.findFirst.bind(db.query.user);
+		const spy = vi.spyOn(db.query.user, 'findFirst').mockImplementation((async (
+			args: Parameters<typeof findFirst>[0]
+		) => {
+			const row = await findFirst(args);
+			return row?.id === recipient.id ? { ...row, membershipStatus: 'active' } : row;
+		}) as typeof findFirst);
+
+		const result = await grantReward({
+			recipientUserId: recipient.id,
+			actorUserId: actor.id,
+			eco: 10,
+			reason: REASON
+		});
+		spy.mockRestore();
+
+		expect(result).toEqual({ ok: false, error: 'This member has left the community' });
+		expect(grantsBy(actor.id)).toHaveLength(0);
 		expect(ledgerFor(recipient.id)).toHaveLength(0);
 	});
 

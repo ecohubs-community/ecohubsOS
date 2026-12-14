@@ -158,12 +158,25 @@ describe('a real run', () => {
 	it('does not pay members who have left', async () => {
 		// Their balance was zeroed on the way out; paying now would hand a
 		// returning member points from before they left.
-		const member = await seedUser(db, { introWatchedAt: WATCHED_AT, membershipStatus: 'exited' });
+		const withRow = await seedUser(db, { membershipStatus: 'exited' });
+		await watch(withRow.id, WELCOME_VIDEO_ID);
+		// Known only by `introWatchedAt`: not even a welcome row is written.
+		const withoutRow = await seedUser(db, {
+			introWatchedAt: WATCHED_AT,
+			membershipStatus: 'exited'
+		});
 
 		const result = await backfillWayfinderRewards('admin', false);
 
-		expect(result).toMatchObject({ rewarded: 0, skippedExited: 1 });
-		expect(totals(member.id)).toEqual({ eco: 0, xp: 0 });
+		expect(result).toMatchObject({ rewarded: 0, skippedExited: 1, welcomeRowsCreated: 0 });
+		expect(totals(withRow.id)).toEqual({ eco: 0, xp: 0 });
+		expect(totals(withoutRow.id)).toEqual({ eco: 0, xp: 0 });
+		const rows = db
+			.select()
+			.from(schema.wayfinderWatches)
+			.where(eq(schema.wayfinderWatches.userId, withoutRow.id))
+			.all();
+		expect(rows).toHaveLength(0);
 	});
 
 	it('skips a watch of a video no longer in the catalogue', async () => {

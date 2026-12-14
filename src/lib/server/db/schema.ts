@@ -137,8 +137,9 @@ export const user = sqliteTable('user', {
 	xp: integer('xp').notNull().default(0),
 
 	// --- Offcoin snapshot (legacy) -------------------------------------------
-	// Read only by scripts/import-offcoin.ts. Nothing else reads or writes
-	// these; they are dropped one release after the Offcoin code is removed.
+	// Nothing reads or writes these any more (the importer reads Offcoin's own
+	// tables). Kept only until they are dropped, one release after the Offcoin
+	// code is removed.
 	offcoinMemberId: text('offcoin_member_id'),
 	offcoinXp: integer('offcoin_xp'),
 	offcoinEco: integer('offcoin_eco'),

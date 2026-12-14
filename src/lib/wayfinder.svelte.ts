@@ -75,8 +75,9 @@ class WayfinderState {
 					`You earned ${data.reward.eco} ECO`,
 					`+${data.reward.xp} XP for finishing “${title}”`
 				);
-				// The header and Home read balances (and the role a level-up may
-				// bring) from the layout load, so reload it to show the new figures.
+				// The header and Home read balances from the layout load, so reload
+				// it to show the new figures. (A promotion this XP earns runs on the
+				// server after the response, so a new role shows on a later load.)
 				void invalidateAll();
 			}
 		} catch (e) {

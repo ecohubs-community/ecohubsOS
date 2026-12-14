@@ -61,6 +61,8 @@ export interface GrantResult {
 	/** True when the XP pushed them over a level boundary. */
 	levelledUp?: boolean;
 	newLevel?: number;
+	/** Whether the Discord post went out. */
+	announced?: boolean;
 }
 
 /** XP a steward has granted in the 24 hours before `now`. */
@@ -132,6 +134,15 @@ export async function grantReward(input: GrantInput): Promise<GrantResult> {
 	try {
 		({ grantId, credited } = db.transaction((tx) => {
 			const now = new Date();
+			// Status again, inside the transaction: an exit that landed since the
+			// read above has already zeroed their balance, and a credit after it
+			// would leave someone who left holding points.
+			const status = tx
+				.select({ status: userTable.membershipStatus })
+				.from(userTable)
+				.where(eq(userTable.id, recipient.id))
+				.get()?.status;
+			if (status === 'exited') throw new GrantRefused('This member has left the community');
 			const alreadyToday = xpGrantedSince(tx, input.actorUserId, now);
 			if (alreadyToday + xp > POLICY.grants.maxXpPerActorPerDay) {
 				const left = Math.max(0, POLICY.grants.maxXpPerActorPerDay - alreadyToday);
@@ -177,7 +188,7 @@ export async function grantReward(input: GrantInput): Promise<GrantResult> {
 	// Receiving recognition is participation — someone did something to earn it.
 	void recordParticipation(recipient.id, 'xp');
 
-	await announce(grantId, {
+	const announced = await announce(grantId, {
 		recipient: recipient.displayName?.trim() || recipient.name,
 		actor: actor?.displayName?.trim() || actor?.name || 'A steward',
 		eco,
@@ -192,7 +203,7 @@ export async function grantReward(input: GrantInput): Promise<GrantResult> {
 		'Reward granted'
 	);
 
-	return { ok: true, grantId, eco, xp, levelledUp, newLevel };
+	return { ok: true, grantId, eco, xp, levelledUp, newLevel, announced };
 }
 
 /**
@@ -212,7 +223,7 @@ async function announce(
 		levelledUp: boolean;
 		newLevel?: number;
 	}
-): Promise<void> {
+): Promise<boolean> {
 	const lines = [
 		`🌱 **${detail.actor}** recognised **${detail.recipient}** — ${detail.eco} ECO / ${detail.xp} XP`,
 		`> ${detail.reason}`
@@ -223,14 +234,15 @@ async function announce(
 
 	try {
 		const ok = await sendDiscordMessage({ content: lines.join('\n') });
-		if (ok) {
-			await db
-				.update(rewardGrants)
-				.set({ announcedAt: new Date() })
-				.where(eq(rewardGrants.id, grantId));
-		}
+		if (!ok) return false;
+		await db
+			.update(rewardGrants)
+			.set({ announcedAt: new Date() })
+			.where(eq(rewardGrants.id, grantId));
+		return true;
 	} catch (err) {
 		apiLogger.error({ err, grantId }, 'Grant announcement failed');
+		return false;
 	}
 }
 

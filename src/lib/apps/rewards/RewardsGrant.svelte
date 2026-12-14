@@ -115,6 +115,7 @@
 		submitting = true;
 		const sent: string[] = [];
 		const levelled: string[] = [];
+		const unannounced: string[] = [];
 		const failed: { id: string; name: string; message: string }[] = [];
 		for (const r of selected) {
 			try {
@@ -126,6 +127,7 @@
 				const data = await res.json().catch(() => ({}));
 				if (!res.ok) throw new Error(data.message ?? 'Could not grant');
 				sent.push(r.name);
+				if (data.announced === false) unannounced.push(r.name);
 				if (data.levelledUp) levelled.push(`${r.name} reached Level ${data.newLevel}`);
 			} catch (e) {
 				failed.push({
@@ -138,7 +140,10 @@
 
 		if (sent.length > 0) {
 			success =
-				`Sent to ${sent.join(', ')}, and posted to Discord.` +
+				`Sent to ${sent.join(', ')}` +
+				(unannounced.length === 0
+					? ', and posted to Discord.'
+					: `. The Discord post did not go out for ${unannounced.join(', ')}; the grant itself stands.`) +
 				(levelled.length > 0 ? ` ${levelled.join('; ')}.` : '');
 		}
 		if (failed.length > 0) {

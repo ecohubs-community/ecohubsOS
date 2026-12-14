@@ -75,9 +75,17 @@ const report = importOffcoin({
 console.log(formatReport(report));
 
 // Holds emails: written beside the target database, never into the repo.
+// Written after the import has committed, so a failure here must not read as
+// a failed import: it is reported and changes nothing about the exit code.
 const exportPath = args.export ?? join(dirname(targetPath), 'offcoin-export.json');
-writeFileSync(exportPath, JSON.stringify(report.exports, null, 2) + '\n');
-console.log(`\nAchievements and permissions written to ${exportPath}`);
+try {
+	writeFileSync(exportPath, JSON.stringify(report.exports, null, 2) + '\n');
+	console.log(`\nAchievements and permissions written to ${exportPath}`);
+} catch (err) {
+	console.error(
+		`\nCould not write ${exportPath} (${(err as Error).message}); pass --export <path> and re-run with --dry-run to get the file.`
+	);
+}
 
 offcoin.close();
 puckstack?.close();

@@ -50,4 +50,4 @@
 ## 7. Verify
 
 - [x] 7.1 `pnpm check`, `pnpm test:unit`, eslint and prettier on changed files
-- [ ] 7.2 Click through header, Home, profile, Members list and rewards locally with seeded data
+- [x] 7.2 Click through header, Home, profile, Members list and rewards locally with seeded data

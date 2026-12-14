@@ -111,7 +111,7 @@ export async function backfillWayfinderRewards(
 		watches.filter((w) => w.videoId === WELCOME_VIDEO_ID).map((w) => w.userId)
 	);
 	const missingWelcome: Payable[] = users
-		.filter((u) => u.introWatchedAt && !hasWelcomeRow.has(u.id))
+		.filter((u) => u.introWatchedAt && u.membershipStatus !== 'exited' && !hasWelcomeRow.has(u.id))
 		.map((u) => ({ userId: u.id, videoId: WELCOME_VIDEO_ID, watchedAt: u.introWatchedAt! }));
 
 	if (!dryRun && missingWelcome.length > 0) {

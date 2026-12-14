@@ -11,8 +11,8 @@ import { onboardingLogger } from '$lib/server/logger';
  * the first watch wins, so re-watching never moves the timestamp.
  *
  * Responds with `reward` only when ECO and XP were actually paid *by this
- * request*, which is what the client turns into a toast. A re-watch, an exited
- * member, or a payout that failed all come back with
+ * request*, which is what the client turns into a toast. A re-watch, a video
+ * with no reward, or a payout that failed all come back with
  * `reward: null` — the watch itself still stands either way, because losing
  * someone's progress over a payment problem would be the worse failure.
  */
