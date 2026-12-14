@@ -28,20 +28,20 @@ in `schema.ts` and in the fixture DDL plus `FIXTURE_TABLES`.
 
 New `user` columns:
 
-| column | type | notes |
-| --- | --- | --- |
-| `why_joined` | text | prefilled from the application's `motivation` |
-| `time_per_week` | text | one of 5 fixed ids |
-| `experience_areas` | text | JSON array of the 11 fixed area ids |
-| `experience_custom` | text | JSON array, up to 10 tags of up to 24 characters |
-| `hoping_to_learn` | text | |
-| `profile_values` | text | JSON array, up to 3 of the application's 14 values |
-| `projects` | text | JSON array, up to 5 `{title, description ≤200, url}` |
-| `contact_mode` | text NOT NULL default `nobody` | `nobody` \| `request` \| `all` |
-| `contact_email` | text | NULL means the account email |
-| `discord_username` | text | |
-| `whatsapp` | text | |
-| `telegram` | text | |
+| column              | type                           | notes                                                |
+| ------------------- | ------------------------------ | ---------------------------------------------------- |
+| `why_joined`        | text                           | prefilled from the application's `motivation`        |
+| `time_per_week`     | text                           | one of 5 fixed ids                                   |
+| `experience_areas`  | text                           | JSON array of the 11 fixed area ids                  |
+| `experience_custom` | text                           | JSON array, up to 10 tags of up to 24 characters     |
+| `hoping_to_learn`   | text                           |                                                      |
+| `profile_values`    | text                           | JSON array, up to 3 of the application's 14 values   |
+| `projects`          | text                           | JSON array, up to 5 `{title, description ≤200, url}` |
+| `contact_mode`      | text NOT NULL default `nobody` | `nobody` \| `request` \| `all`                       |
+| `contact_email`     | text                           | NULL means the account email                         |
+| `discord_username`  | text                           |                                                      |
+| `whatsapp`          | text                           |                                                      |
+| `telegram`          | text                           |                                                      |
 
 `languages` stays the existing comma-separated text. The tag editor splits on
 commas and joins with ", ", so onboarding, the admin views and the public
