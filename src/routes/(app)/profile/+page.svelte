@@ -58,13 +58,16 @@
 
 	let walletCopied = $state(false);
 	let walletProblem = $state(false);
+	let walletTimer: ReturnType<typeof setTimeout> | undefined;
 	async function copyWallet() {
 		if (!data.walletAddress) return;
 		walletProblem = false;
+		walletCopied = false;
+		clearTimeout(walletTimer);
 		try {
 			await navigator.clipboard.writeText(data.walletAddress);
 			walletCopied = true;
-			setTimeout(() => (walletCopied = false), 2000);
+			walletTimer = setTimeout(() => (walletCopied = false), 2000);
 		} catch {
 			walletProblem = true;
 		}
