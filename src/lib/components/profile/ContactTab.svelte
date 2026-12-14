@@ -234,19 +234,19 @@
 	<section class="card p-6">
 		<h2 class="font-serif text-[21px] font-medium">Sharing with</h2>
 		<p class="mt-1.5 text-[14.5px] leading-relaxed text-stone-700">
-			Members who can see your contact details because you accepted their request. Stopping hides
-			your details from them again, and they aren’t told. New requests show up on Home, under
-			Waiting on you.
+			Members who can see your contact details because you accepted their request.
+			{#if savedMode !== 'all'}Stopping hides your details from them again, and they aren’t told.{/if}
+			New requests show up on Home, under Waiting on you.
 		</p>
 		{#if savedMode === 'nobody' && sharing.length > 0}
 			<p class="mt-3 text-[14px] leading-normal text-stone-600">
 				Your setting is Nobody, so they don’t see your details right now either. They will again if
 				you choose Members who ask first.
 			</p>
-		{:else if savedMode === 'all' && sharing.length > 0}
+		{:else if savedMode === 'all'}
 			<p class="mt-3 text-[14px] leading-normal text-stone-600">
 				Your setting is All members, so every member sees your details, these members too. Stopping
-				only ends the accepted request. To hide your details, choose Members who ask first or Nobody
+				only ends an accepted request. To hide your details, choose Members who ask first or Nobody
 				and save.
 			</p>
 		{/if}
