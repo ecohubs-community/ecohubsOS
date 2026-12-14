@@ -109,6 +109,7 @@ describe('role granted', () => {
 		expect(res).toMatchObject({ status: 302, location: '/onboarding?discord=connected' });
 		const after = await reload(u.id);
 		expect(after.discordUserId).toBe('d-123');
+		expect(after.discordUsername).toBe('someone');
 		expect(after.discordConnectedAt).not.toBeNull();
 		expect(JSON.parse(after.onboardingProgress!)['discord-connect']).toBeTruthy();
 		expect(offcoinMembers.addAlias).toHaveBeenCalledWith(

@@ -1,5 +1,6 @@
 import { env } from '$env/dynamic/private';
 import { discordLogger } from '$lib/server/logger';
+import { storableDiscordUsername } from '$lib/server/profile-fields';
 
 const DISCORD_API = 'https://discord.com/api/v10';
 
@@ -155,5 +156,29 @@ export async function removeDiscordMemberRole(discordUserId: string): Promise<bo
 	} catch (err) {
 		discordLogger.error({ err, discordUserId }, 'Discord role removal request failed');
 		return false;
+	}
+}
+
+/**
+ * Look up a Discord user's current username with the bot token, for members
+ * who linked Discord before the username was stored. Null when the lookup
+ * isn't possible or fails; the caller leaves the field empty then.
+ */
+export async function fetchDiscordUsername(discordUserId: string): Promise<string | null> {
+	const botToken = env.DISCORD_BOT_TOKEN;
+	if (!botToken || !/^\d{5,25}$/.test(discordUserId)) return null;
+	try {
+		const res = await fetch(`${DISCORD_API}/users/${discordUserId}`, {
+			headers: { Authorization: `Bot ${botToken}` }
+		});
+		if (!res.ok) {
+			discordLogger.warn({ discordUserId, status: res.status }, 'Discord user lookup failed');
+			return null;
+		}
+		const body = (await res.json()) as { username?: unknown };
+		return storableDiscordUsername(body.username);
+	} catch (err) {
+		discordLogger.warn({ err, discordUserId }, 'Discord user lookup failed');
+		return null;
 	}
 }

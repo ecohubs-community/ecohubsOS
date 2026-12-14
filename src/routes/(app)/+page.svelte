@@ -6,10 +6,13 @@
 	import { offcoin } from '$lib/offcoin.svelte';
 	import { PUCKSTACK_URL } from '$lib/nav';
 	import TodoList from '$lib/components/home/TodoList.svelte';
+	import ContactAnswered from '$lib/components/home/ContactAnswered.svelte';
+	import { formatDay } from '$lib/members';
 	import {
 		voteTodos,
 		learnTodo,
 		profileTodo,
+		contactTodos,
 		sortTodos,
 		daysAgo,
 		type ProposalSummary
@@ -39,13 +42,26 @@
 		wayfinder.loaded ? (WAYFINDER_VIDEOS.find((v) => !wayfinder.hasWatched(v.id)) ?? null) : null
 	);
 
+	// Requests answered here leave the list; their confirmation shows above it.
+	let answered = $state<{ requestId: string; first: string; accepted: boolean }[]>([]);
+	const openRequests = $derived(
+		data.contactRequests.filter((r) => !answered.some((a) => a.requestId === r.id))
+	);
+
 	const todos = $derived(
 		sortTodos([
 			...(canVote ? voteTodos(proposals) : []),
+			...contactTodos(openRequests, data.contactMode, formatDay),
 			...learnTodo(nextVideo),
 			...(auth.user ? profileTodo({ avatar: auth.user.avatar, bio: auth.user.bio }) : [])
 		])
 	);
+
+	const CONTACT_SUMMARY = {
+		nobody: 'Not shared',
+		request: 'On request',
+		all: 'All members'
+	} as const;
 
 	const RESULT_LABEL: Record<string, string> = {
 		approved: 'Approved',
@@ -98,7 +114,20 @@
 					member.
 				</p>
 			{/if}
-			<TodoList items={todos} {loading} empty="You're all caught up." />
+			{#if answered.length > 0}
+				<div class="mb-4 flex flex-col gap-2.5">
+					{#each answered as a (a.requestId)}
+						<ContactAnswered first={a.first} accepted={a.accepted} />
+					{/each}
+				</div>
+			{/if}
+			<TodoList
+				items={todos}
+				{loading}
+				empty="You're all caught up."
+				oncontactanswer={(requestId, first, accepted) =>
+					(answered = [...answered, { requestId, first, accepted }])}
+			/>
 		</section>
 
 		{#if decided.length > 0}
@@ -152,6 +181,12 @@
 						<dd class="font-mono text-[13px]">
 							{offcoin.xp.toLocaleString()} · {offcoin.eco.toLocaleString()}
 						</dd>
+					</div>
+				{/if}
+				{#if data.contactMode}
+					<div class="flex justify-between gap-4">
+						<dt class="text-stone-600">Contact</dt>
+						<dd class="font-medium">{CONTACT_SUMMARY[data.contactMode]}</dd>
 					</div>
 				{/if}
 				<div class="flex justify-between gap-4">

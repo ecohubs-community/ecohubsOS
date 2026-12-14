@@ -4,6 +4,8 @@
 // (possibly edited) text is wrapped into a lightweight branded HTML shell via
 // renderBrandedEmailHtml().
 
+import { escapeHtml } from '$lib/utils/html';
+
 const FONT_INTER = `'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif`;
 const FONT_PRIDI = `'Pridi', Georgia, 'Times New Roman', serif`;
 
@@ -92,14 +94,6 @@ ${senderName}, EcoHubs community`;
 	};
 }
 
-function escapeHtml(s: string): string {
-	return s
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;');
-}
-
 /**
  * Wrap a (possibly steward-edited) plain-text body into a lightweight branded
  * HTML email. URLs become links; blank lines become paragraph breaks.
@@ -108,10 +102,7 @@ export function renderBrandedEmailHtml(bodyText: string): string {
 	const paragraphs = bodyText.split(/\n{2,}/).map((para) => {
 		const safe = escapeHtml(para)
 			// Linkify bare URLs.
-			.replace(
-				/(https?:\/\/[^\s<]+)/g,
-				'<a href="$1" style="color:#064e3b;">$1</a>'
-			)
+			.replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#064e3b;">$1</a>')
 			// Preserve single line breaks within a paragraph.
 			.replace(/\n/g, '<br>');
 		return `<p style="margin:0 0 18px 0;font-family:${FONT_PRIDI};font-size:16px;line-height:1.6;color:#1c1917;">${safe}</p>`;

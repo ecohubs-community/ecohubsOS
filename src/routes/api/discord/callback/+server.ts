@@ -13,6 +13,7 @@ import {
 } from '$lib/server/discord-oauth';
 import { recordVerifiedSubstep } from '$lib/server/onboarding';
 import { discordLogger } from '$lib/server/logger';
+import { storableDiscordUsername } from '$lib/server/profile-fields';
 
 const DISCORD_API = 'https://discord.com/api/v10';
 
@@ -118,10 +119,14 @@ export const GET: RequestHandler = async ({ url, cookies, locals }) => {
 	// Store the id either way — it is what exit uses to strip the role, and what
 	// a steward needs to look into a failed grant. Only a granted role sets
 	// `discordConnectedAt`, which is what completes the onboarding step.
+	// The username prefills the Discord field on the member's Contact tab. It is
+	// only shown to others if they choose to share their details.
+	const discordUsername = storableDiscordUsername(discordUser.username);
 	await db
 		.update(userTable)
 		.set({
 			discordUserId,
+			...(discordUsername ? { discordUsername } : {}),
 			...(granted ? { discordConnectedAt: new Date() } : {}),
 			updatedAt: new Date()
 		})

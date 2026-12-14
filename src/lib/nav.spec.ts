@@ -20,7 +20,7 @@ function ids(groups: string[]) {
 describe('sidebar visibility', () => {
 	it('shows a member the main pages and no Organization group', () => {
 		const nav = ids(['EcoHubs Member']);
-		expect(nav.main).toEqual(['home', 'votes', 'applications', 'learn', 'tasks']);
+		expect(nav.main).toEqual(['home', 'votes', 'directory', 'applications', 'learn', 'tasks']);
 		expect(nav.tools).toEqual([]);
 		expect(nav.org).toEqual([]);
 		expect(nav.admin).toEqual([]);
@@ -53,6 +53,12 @@ describe('activeNavId', () => {
 		expect(activeNavId('/org')).toBe('overview');
 		expect(activeNavId('/org/members')).toBe('members');
 		expect(activeNavId('/org/onboarding/anything')).toBe('onboarding');
+	});
+
+	it('keeps the directory and the admin members page apart', () => {
+		expect(activeNavId('/members')).toBe('directory');
+		expect(activeNavId('/members/u-42')).toBe('directory');
+		expect(activeNavId('/org/members')).toBe('members');
 	});
 
 	it('does not match a page whose name only starts the same', () => {

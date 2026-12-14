@@ -40,7 +40,8 @@ export const FIXTURE_TABLES = [
 	'membership_cases',
 	'member_emails',
 	'reward_grants',
-	'wayfinder_watches'
+	'wayfinder_watches',
+	'contact_requests'
 ] as const;
 
 const DDL = `
@@ -75,6 +76,18 @@ CREATE TABLE user (
   location TEXT,
   contribution TEXT,
   show_on_website INTEGER DEFAULT 1,
+  why_joined TEXT,
+  time_per_week TEXT,
+  experience_areas TEXT,
+  experience_custom TEXT,
+  hoping_to_learn TEXT,
+  profile_values TEXT,
+  projects TEXT,
+  contact_mode TEXT NOT NULL DEFAULT 'nobody',
+  contact_email TEXT,
+  discord_username TEXT,
+  whatsapp TEXT,
+  telegram TEXT,
   onboarding_progress TEXT,
   contribution_progress TEXT,
   onboarding_started_at INTEGER,
@@ -259,6 +272,22 @@ CREATE TABLE wayfinder_watches (
 -- posts, so the fixture has to carry it or the test proves nothing.
 CREATE UNIQUE INDEX wayfinder_watches_user_video_unique
   ON wayfinder_watches (user_id, video_id);
+
+CREATE TABLE contact_requests (
+  id TEXT PRIMARY KEY NOT NULL,
+  requester_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  receiver_id TEXT NOT NULL REFERENCES user(id) ON DELETE CASCADE,
+  note TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at INTEGER NOT NULL,
+  answered_at INTEGER
+);
+CREATE INDEX contact_requests_receiver_status ON contact_requests (receiver_id, status);
+CREATE INDEX contact_requests_requester_created ON contact_requests (requester_id, created_at);
+-- The one-open-request-per-pair rule lives in this index; the request service
+-- relies on it under concurrent sends, so the fixture must carry it.
+CREATE UNIQUE INDEX contact_requests_open_unique
+  ON contact_requests (requester_id, receiver_id) WHERE status = 'open';
 `;
 
 export type TestDb = ReturnType<typeof createTestDb>['db'];

@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 
 // BetterAuth user table with extended fields
@@ -60,6 +60,27 @@ export const user = sqliteTable('user', {
 	location: text('location'),
 	contribution: text('contribution'),
 	showOnWebsite: integer('show_on_website', { mode: 'boolean' }).default(true),
+
+	// Directory profile (drizzle/0006). The JSON columns hold arrays of fixed ids
+	// or short strings; `$lib/server/profile-fields.ts` validates every write and
+	// `$lib/profile-options.ts` lists the fixed options.
+	whyJoined: text('why_joined'),
+	timePerWeek: text('time_per_week'),
+	experienceAreas: text('experience_areas'), // JSON: area ids
+	experienceCustom: text('experience_custom'), // JSON: member's own tags
+	hopingToLearn: text('hoping_to_learn'),
+	profileValues: text('profile_values'), // JSON: up to 3 value labels
+	projects: text('projects'), // JSON: up to 5 { title, description, url }
+
+	// Contact details and who may see them ('nobody' | 'request' | 'all'). The
+	// rule is `canSeeContact` in `$lib/contact.ts`; pages decide on the server
+	// and never send these to a browser that may not see them.
+	contactMode: text('contact_mode').notNull().default('nobody'),
+	// NULL means the account email.
+	contactEmail: text('contact_email'),
+	discordUsername: text('discord_username'),
+	whatsapp: text('whatsapp'),
+	telegram: text('telegram'),
 
 	// Onboarding progress (JSON: Record<string, string> mapping substepId -> ISO timestamp)
 	onboardingProgress: text('onboarding_progress'),
@@ -662,3 +683,40 @@ export const memberOnboardingEvents = sqliteTable('member_onboarding_events', {
 		.notNull()
 		.$defaultFn(() => new Date())
 });
+
+// One member asking another for their contact details (drizzle/0006).
+//
+// Open requests older than 30 days are marked 'expired' lazily, at the start of
+// every request operation (see $lib/server/contact-requests.ts), so the unique
+// index below never blocks a new request after an old one lapsed.
+export const contactRequests = sqliteTable(
+	'contact_requests',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		requesterId: text('requester_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		receiverId: text('receiver_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		note: text('note').notNull(),
+		// 'open' | 'accepted' | 'declined' | 'withdrawn' | 'expired' | 'revoked'
+		status: text('status').notNull().default('open'),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date()),
+		answeredAt: integer('answered_at', { mode: 'timestamp' })
+	},
+	(table) => ({
+		receiverStatus: index('contact_requests_receiver_status').on(table.receiverId, table.status),
+		requesterCreated: index('contact_requests_requester_created').on(
+			table.requesterId,
+			table.createdAt
+		),
+		openUnique: uniqueIndex('contact_requests_open_unique')
+			.on(table.requesterId, table.receiverId)
+			.where(sql`status = 'open'`)
+	})
+);

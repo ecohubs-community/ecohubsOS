@@ -98,6 +98,7 @@ export const GRANT_GROUPS = {
 export type Capability =
 	| 'os.access'
 	| 'voting.view'
+	| 'members.view'
 	| 'proposal.vote'
 	| 'proposal.create'
 	| 'proposal.create.governance'
@@ -138,6 +139,9 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
 	// Trial members see the Voting app read-only: they watch the community
 	// decide, they just cannot vote or propose.
 	'voting.view': { label: 'The Voting app', minRole: 'trial', statuses: ['active'] },
+	// The members directory, profiles and contact requests. Trial members are
+	// listed there too, so they can browse it from the start.
+	'members.view': { label: 'The members directory', minRole: 'trial', statuses: ['active'] },
 	'proposal.vote': { label: 'Voting', minRole: 'member', statuses: ['active'] },
 	// Authoring splits by what a proposal can move. Members carry their own
 	// operational ideas — the day-to-day, 3-day-vote decisions — straight into

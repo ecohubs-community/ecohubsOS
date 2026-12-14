@@ -155,6 +155,53 @@ describe('executeExit', () => {
 		expect(after.membershipStatus).toBe('exited');
 	});
 
+	it('clears contact details and closes their contact requests both ways', async () => {
+		const u = await seedUser(db, {
+			contactMode: 'all',
+			contactEmail: 'me@example.org',
+			whatsapp: '+34600000000',
+			telegram: 'someone',
+			discordUsername: 'someone'
+		});
+		const other = await seedUser(db);
+		const third = await seedUser(db);
+		const now = new Date();
+		const row = (requesterId: string, receiverId: string, status: string) => ({
+			requesterId,
+			receiverId,
+			status,
+			note: 'Hello',
+			createdAt: now
+		});
+		await db
+			.insert(schema.contactRequests)
+			.values([
+				row(u.id, other.id, 'open'),
+				row(other.id, u.id, 'accepted'),
+				row(third.id, u.id, 'declined'),
+				row(other.id, third.id, 'open')
+			]);
+
+		await executeExit(u.id, 'Left', null);
+
+		const after = await db.query.user.findFirst({ where: eq(schema.user.id, u.id) });
+		expect(after).toMatchObject({
+			contactMode: 'nobody',
+			contactEmail: null,
+			whatsapp: null,
+			telegram: null,
+			discordUsername: null
+		});
+		const rows = await db.select().from(schema.contactRequests);
+		const status = (r: string, x: string) =>
+			rows.find((q) => q.requesterId === r && q.receiverId === x)?.status;
+		expect(status(u.id, other.id)).toBe('withdrawn');
+		expect(status(other.id, u.id)).toBe('revoked');
+		// Already closed, and other members' requests, are left alone.
+		expect(status(third.id, u.id)).toBe('declined');
+		expect(status(other.id, third.id)).toBe('open');
+	});
+
 	it('reports a missing user instead of throwing', async () => {
 		const result = await executeExit('nobody', 'reason', null);
 		expect(result.statusSet).toBe(false);

@@ -34,6 +34,7 @@ export const PUBLIC_SITE_URL = 'https://ecohubs.community';
 export const MAIN_NAV: NavItem[] = [
 	{ id: 'home', label: 'Home', href: '/' },
 	{ id: 'votes', label: 'Votes', href: '/votes', requires: 'voting.view' },
+	{ id: 'directory', label: 'Members', href: '/members', requires: 'members.view' },
 	{ id: 'applications', label: 'Applications', href: '/applications' },
 	{ id: 'learn', label: 'Learn', href: '/learn' },
 	{ id: 'tasks', label: 'Tasks', href: PUCKSTACK_URL, external: true }
@@ -65,7 +66,7 @@ export const ORG_NAV: NavItem[] = [
 
 /** Admins only, shown under the Organization group. */
 export const ADMIN_NAV: NavItem[] = [
-	{ id: 'members', label: 'Members', href: '/org/members', requires: 'admin.apps' },
+	{ id: 'members', label: 'Manage members', href: '/org/members', requires: 'admin.apps' },
 	{ id: 'feedback', label: 'Feedback inbox', href: '/org/feedback', requires: 'admin.apps' },
 	{ id: 'logs', label: 'System logs', href: '/org/logs', requires: 'admin.apps' }
 ];
