@@ -7,7 +7,14 @@
  * the underlying record says it is done, whoever did it.
  */
 
-export type TodoKind = 'vote' | 'application' | 'learn' | 'profile' | 'onboarding' | 'email';
+export type TodoKind =
+	| 'vote'
+	| 'application'
+	| 'learn'
+	| 'profile'
+	| 'onboarding'
+	| 'email'
+	| 'contact';
 
 export interface Todo {
 	id: string;
@@ -22,6 +29,20 @@ export interface Todo {
 	urgent: boolean;
 	/** Shown with an "Admin" tag on the overview. */
 	adminOnly?: boolean;
+	/** A contact request, answered inline on Home instead of on another page. */
+	contact?: ContactTodoDetail;
+}
+
+export interface ContactTodoDetail {
+	requestId: string;
+	note: string;
+	requester: {
+		id: string;
+		name: string;
+		avatar: string | null;
+		/** e.g. "Member · Valencia, Spain". */
+		meta: string;
+	};
 }
 
 const DAY = 86_400_000;
@@ -121,6 +142,43 @@ export function profileTodo(user: { avatar: string | null; bio: string | null })
 			urgent: false
 		}
 	];
+}
+
+// ---------------------------------------------------------------------------
+// Contact requests
+// ---------------------------------------------------------------------------
+
+export interface IncomingContactRequest {
+	id: string;
+	note: string;
+	/** ISO date the request closes on. */
+	expiresAt: string;
+	requester: { id: string; name: string; avatar: string | null; meta: string };
+}
+
+/**
+ * Open contact requests waiting on the member. Hidden while the member's
+ * contact setting isn't "Members who ask first"; their status doesn't change,
+ * so they come back if the member switches back before they close.
+ */
+export function contactTodos(
+	requests: IncomingContactRequest[],
+	contactMode: string | null,
+	formatDay: (iso: string) => string
+): Todo[] {
+	if (contactMode !== 'request') return [];
+	return requests.map((r) => ({
+		id: `contact:${r.id}`,
+		kind: 'contact',
+		kicker: `Contact request · closes ${formatDay(r.expiresAt)}`,
+		title: `${r.requester.name} asked for your contact details`,
+		detail: r.note,
+		action: 'Answer',
+		href: `/members/${encodeURIComponent(r.requester.id)}`,
+		// Someone is waiting on an answer.
+		urgent: true,
+		contact: { requestId: r.id, note: r.note, requester: r.requester }
+	}));
 }
 
 // ---------------------------------------------------------------------------

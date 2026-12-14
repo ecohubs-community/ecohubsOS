@@ -31,6 +31,7 @@ import { NotFoundError } from '@offcoin/sdk';
 import { getOffcoinClient, withMemberAlias } from '$lib/server/offcoin';
 import { removeDiscordMemberRole } from '$lib/server/discord';
 import { apiLogger } from '$lib/server/logger';
+import { closeAllForMember } from '$lib/server/contact-requests';
 
 export interface ExitResult {
 	/** The local status change — the only step that must succeed. */
@@ -93,10 +94,21 @@ export async function executeExit(
 			// them if that filter were ever relaxed.
 			showOnWebsite: false,
 			groups: JSON.stringify([]),
+			// Contact details of someone who left are not kept around. The
+			// directory hides exited members anyway; this is data minimization.
+			contactMode: 'nobody',
+			contactEmail: null,
+			whatsapp: null,
+			telegram: null,
+			discordUsername: null,
 			updatedAt: now
 		})
 		.where(eq(userTable.id, userId));
 	result.statusSet = true;
+
+	// Close their contact requests in both directions: open ones as withdrawn,
+	// accepted ones as revoked. Local and cheap, so it isn't best-effort.
+	closeAllForMember(userId, now);
 
 	await db.insert(membershipEvents).values({
 		userId,

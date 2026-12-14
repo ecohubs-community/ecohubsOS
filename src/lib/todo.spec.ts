@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	contactTodos,
 	closesIn,
 	confirmationTodos,
 	emailTodos,
@@ -160,5 +161,33 @@ describe('profileTodo and sortTodos', () => {
 			...voteTodos([proposal({ id: 'p', voteClosesAt: inDays(0.5) })], NOW)
 		]);
 		expect(items.map((i) => i.id)).toEqual(['vote:p', 'profile']);
+	});
+});
+
+describe('contactTodos', () => {
+	const req = {
+		id: 'r1',
+		note: 'Four families and a plot near Gandia.',
+		expiresAt: '2027-01-12T10:00:00.000Z',
+		requester: { id: 'u-7', name: 'Elena Ventura', avatar: null, meta: 'Member · Valencia' }
+	};
+	const day = (iso: string) => iso.slice(0, 10);
+
+	it('lists an open request with the note, to answer inline', () => {
+		const [t] = contactTodos([req], 'request', day);
+		expect(t).toMatchObject({
+			id: 'contact:r1',
+			kind: 'contact',
+			kicker: 'Contact request · closes 2027-01-12',
+			title: 'Elena Ventura asked for your contact details',
+			urgent: true,
+			contact: { requestId: 'r1', note: req.note }
+		});
+	});
+
+	it('hides requests while the member is not taking them', () => {
+		expect(contactTodos([req], 'nobody', day)).toEqual([]);
+		expect(contactTodos([req], 'all', day)).toEqual([]);
+		expect(contactTodos([req], null, day)).toEqual([]);
 	});
 });

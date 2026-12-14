@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { sendEmail } from '$lib/email';
 import { apiLogger, emailLogger } from '$lib/server/logger';
+import { escapeHtml } from '$lib/utils/html';
 
 const MIN_REASON_LENGTH = 10;
 const MAX_REASON_LENGTH = 2000;
@@ -144,11 +145,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 						appUrl,
 						reasonForEmail
 					),
-					text: buildCancellationEmailText(
-						application.fullName,
-						discordInviteUrl,
-						reasonForEmail
-					)
+					text: buildCancellationEmailText(application.fullName, discordInviteUrl, reasonForEmail)
 				});
 				emailSentAt = new Date().toISOString();
 				await db
@@ -309,13 +306,4 @@ The Blueprint: https://blueprint.ecohubs.community
 
 — The EcoHubs community
 `;
-}
-
-function escapeHtml(s: string): string {
-	return s
-		.replace(/&/g, '&amp;')
-		.replace(/</g, '&lt;')
-		.replace(/>/g, '&gt;')
-		.replace(/"/g, '&quot;')
-		.replace(/'/g, '&#39;');
 }
