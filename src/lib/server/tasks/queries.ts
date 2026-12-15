@@ -496,6 +496,7 @@ export function taskDetail(taskId: string, viewer: Viewer): TaskDetail | null {
 	const lastCancel = [...events].reverse().find((e) => e.action === 'cancelled');
 	const cancelMeta = lastCancel ? parseMeta(lastCancel.metadata) : null;
 	const lastApproval = [...events].reverse().find((e) => e.action === 'approved');
+	const paidEco = lastApproval ? parseMeta(lastApproval.metadata).paidEco : undefined;
 
 	let group: TaskDetail['group'] = null;
 	if (task.groupId) {
@@ -572,7 +573,8 @@ export function taskDetail(taskId: string, viewer: Viewer): TaskDetail | null {
 		approval: lastApproval
 			? {
 					reviewer: lastApproval.actorId ? (people.get(lastApproval.actorId) ?? null) : null,
-					at: lastApproval.createdAt.toISOString()
+					at: lastApproval.createdAt.toISOString(),
+					paidEco: typeof paidEco === 'number' ? paidEco : undefined
 				}
 			: null
 	};

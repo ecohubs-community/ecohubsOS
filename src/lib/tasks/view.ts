@@ -121,7 +121,12 @@ export interface TaskDetail extends TaskCard {
 	/** Why it was cancelled, by whom, and how much boosted ECO went back, when it was. */
 	cancel: { reason: string | null; byCreator: boolean; boostsReturned: number } | null;
 	/** The approval that finished it. */
-	approval: { reviewer: Person | null; at: string } | null;
+	approval: {
+		reviewer: Person | null;
+		at: string;
+		/** What Offcoin paid for it, on tasks imported from Puckstack. */
+		paidEco?: number;
+	} | null;
 }
 
 export interface ViewerSummary {

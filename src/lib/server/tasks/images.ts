@@ -4,8 +4,10 @@
  * path.
  */
 
-import type { ImagePolicy } from '$lib/server/image-check';
-import { IMAGE_NAME } from '$lib/tasks/validation';
+// Relative `.ts` imports, no `$lib`: scripts/import-puckstack.ts loads this
+// file with plain Node, so the importer applies the upload checks as written.
+import type { ImagePolicy } from '../image-check.ts';
+import { IMAGE_NAME } from '../../tasks/types.ts';
 
 export const PROOF_IMAGE_POLICY: ImagePolicy = {
 	types: ['webp', 'jpeg'],

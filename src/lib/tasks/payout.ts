@@ -49,6 +49,30 @@ export function taskPayout({ base, bonusEarned, wentOverdue, boosts = [] }: Payo
 	};
 }
 
+/**
+ * The payout of a finished task, going by what was really paid when that is on
+ * record. Puckstack paid by rules `taskPayout` cannot repeat (a bonus and a
+ * late cut on the same task, say), so an imported task carries its payment.
+ * When the two differ, one adjustment explains the gap instead of the bonus
+ * and late parts.
+ */
+export function settledPayout(
+	recordedEco: number | null | undefined,
+	input: PayoutInput
+): Payout & { adjustedEco: number } {
+	const pay = taskPayout(input);
+	if (recordedEco == null || recordedEco === pay.taskEco) return { ...pay, adjustedEco: 0 };
+	return {
+		eco: recordedEco + pay.boostEco,
+		xp: xpFromEco(recordedEco),
+		taskEco: recordedEco,
+		onTimeEco: 0,
+		lateEco: 0,
+		boostEco: pay.boostEco,
+		adjustedEco: recordedEco - input.base
+	};
+}
+
 /** What a late give-back, an auto-release or an unanswered takeover costs. */
 export function penaltyFor(base: number): number {
 	return Math.round(base * POLICY.tasks.latePenalty);
