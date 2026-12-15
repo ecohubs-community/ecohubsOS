@@ -8,6 +8,7 @@
 	import MarkdownView from '$lib/apps/voting/MarkdownView.svelte';
 	import { renderMarkdown } from '$lib/markdown';
 	import Avatar from '$lib/components/members/Avatar.svelte';
+	import ThanksForm from '$lib/components/thanks/ThanksForm.svelte';
 	import { badges } from '$lib/badges.svelte';
 	import { toast } from '$lib/toast.svelte';
 	import { initials } from '$lib/members';
@@ -18,6 +19,7 @@
 	import { LIMITS } from '$lib/tasks/validation';
 	import {
 		AUDIENCE_SENTENCE,
+		boostedBy,
 		cardTag,
 		longDate,
 		shortDate,
@@ -42,7 +44,17 @@
 			: null
 	);
 
+	/** " · Boosted by Ana P. and Tomás L., 25 ECO each", after who can work on it. */
+	const boostLine = $derived.by(() => {
+		if (task.boosters.length === 0) return '';
+		const { who, amount } = boostedBy(
+			task.boosters.map((b) => ({ name: shortName(b.person.name), eco: b.eco }))
+		);
+		return ` · Boosted by ${who}${amount}`;
+	});
+
 	let busy = $state(false);
+	let thanking = $state(false);
 	let submitting = $state(false);
 	let comment = $state('');
 	let commentError = $state('');
@@ -54,6 +66,7 @@
 	afterNavigate(({ from, to }) => {
 		if (from?.params?.id === to?.params?.id) return;
 		submitting = false;
+		thanking = false;
 		comment = '';
 		commentError = '';
 	});
@@ -70,7 +83,8 @@
 		release: 'release',
 		cancel: 'cancel',
 		reopen: 'reopen',
-		archive: 'archive'
+		archive: 'archive',
+		boost: 'boost'
 	};
 
 	const DONE: Partial<Record<TaskAction, string>> = {
@@ -85,7 +99,8 @@
 		release: 'Back on the list.',
 		cancel: 'Cancelled.',
 		reopen: 'Reopened.',
-		archive: 'Archived.'
+		archive: 'Archived.',
+		boost: 'Boosted. Whoever finishes it gets your ECO.'
 	};
 
 	async function post(path: string, body: unknown) {
@@ -106,13 +121,17 @@
 		badges.refresh();
 	}
 
-	async function run(action: TaskAction, body?: Record<string, string>): Promise<boolean> {
+	async function run(action: TaskAction, body?: Record<string, string | number>): Promise<boolean> {
 		if (action === 'submit') {
 			submitting = true;
 			await tick();
 			document
 				.getElementById('submit-work')
 				?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+			return true;
+		}
+		if (action === 'thank') {
+			thanking = true;
 			return true;
 		}
 		const slug = SLUG[action];
@@ -134,7 +153,11 @@
 			await refresh();
 			return true;
 		} catch {
-			toast.error('That did not go through. Check your connection and try again.');
+			toast.error(
+				action === 'boost'
+					? "We couldn't reach EcoHubs. Press Boost again: your ECO is only taken once."
+					: 'That did not go through. Check your connection and try again.'
+			);
 			return false;
 		} finally {
 			busy = false;
@@ -234,6 +257,9 @@
 				class="rounded-full bg-ecohubs-ivory px-[11px] py-[5px] font-mono text-[12.5px] text-ecohubs-dark"
 				>{rewardChip(getSize(task.size).label, task.rewardEco)}</span
 			>
+			{#if task.boostEco > 0}
+				<span class="font-mono text-[12.5px] text-amber-800">+{task.boostEco} boosted</span>
+			{/if}
 		</div>
 		<h1 class="font-serif text-[28px] leading-tight font-medium tracking-tight sm:text-[38px]">
 			{task.title}
@@ -241,7 +267,7 @@
 		<p class="mt-2.5 text-[14.5px] text-stone-600">
 			{task.creator ? `Posted by ${shortName(task.creator.name)}` : 'Posted'} on {shortDate(
 				task.createdAt
-			)} · {AUDIENCE_SENTENCE[task.whoCanTake]}
+			)} · {AUDIENCE_SENTENCE[task.whoCanTake]}{boostLine}
 		</p>
 	</header>
 
@@ -252,7 +278,14 @@
 			: ''}"
 	>
 		{#key task.id}
-			<ActionBox {situation} {task} {busy} steward={data.viewer.canManage} onaction={run} />
+			<ActionBox
+				{situation}
+				{task}
+				{busy}
+				steward={data.viewer.canManage}
+				eco={data.giving.eco}
+				onaction={run}
+			/>
 		{/key}
 
 		{#if task.group}
@@ -505,3 +538,12 @@
 		{/if}
 	</article>
 </div>
+
+{#if thanking && task.assignee?.id}
+	<ThanksForm
+		to={{ id: task.assignee.id, name: task.assignee.name }}
+		task={{ id: task.id, title: task.title }}
+		giving={data.giving}
+		onclose={() => (thanking = false)}
+	/>
+{/if}

@@ -29,7 +29,8 @@ const ACTIONS: Record<string, Action> = {
 	release: (u, t) => svc.releaseTask(u, t),
 	cancel: (u, t, raw) => svc.cancelTask(u, t, raw.reason),
 	reopen: (u, t) => svc.reopenTask(u, t),
-	archive: (u, t) => svc.archiveTask(u, t)
+	archive: (u, t) => svc.archiveTask(u, t),
+	boost: (u, t, raw) => svc.boostTask(u, t, raw.eco, raw.key)
 };
 
 export const POST: RequestHandler = async ({ locals, params, request }) => {

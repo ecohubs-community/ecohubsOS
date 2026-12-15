@@ -8,7 +8,7 @@
 	import HowTasksWork from '$lib/components/tasks/HowTasksWork.svelte';
 	import TaskTag from '$lib/components/tasks/TaskTag.svelte';
 	import { isGroupCard, type TaskCard } from '$lib/tasks/view';
-	import { overdueBy, shortName, timeLeft } from '$lib/tasks/words';
+	import { boostChip, overdueBy, shortName, timeLeft } from '$lib/tasks/words';
 
 	let { data } = $props();
 
@@ -181,6 +181,11 @@
 								<span class="text-[13px] text-stone-600"
 									>{t.assignee ? shortName(t.assignee.name) : 'Someone'} is on it</span
 								>
+								{#if t.boostEco > 0}
+									<span class="font-mono text-[12.5px] text-amber-800"
+										>{boostChip(t.boostEco, t.boosterCount)}</span
+									>
+								{/if}
 							</div>
 							<p class="font-serif text-lg font-medium">{t.title}</p>
 						</div>

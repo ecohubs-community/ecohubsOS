@@ -49,7 +49,9 @@ export const FIXTURE_TABLES = [
 	'task_proofs',
 	'task_reviews',
 	'task_events',
-	'task_comments'
+	'task_comments',
+	'task_boosts',
+	'thanks'
 ] as const;
 
 const DDL = `
@@ -408,6 +410,33 @@ CREATE TABLE task_comments (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX task_comments_task_created ON task_comments (task_id, created_at);
+
+CREATE TABLE task_boosts (
+  id TEXT PRIMARY KEY NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+  eco INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  paid_at INTEGER,
+  refunded_at INTEGER
+);
+CREATE INDEX task_boosts_task ON task_boosts (task_id);
+
+CREATE TABLE thanks (
+  id TEXT PRIMARY KEY NOT NULL,
+  from_user_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+  to_user_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+  eco INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL,
+  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+  hidden_by TEXT REFERENCES user(id) ON DELETE SET NULL,
+  hidden_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX thanks_created ON thanks (created_at);
+CREATE INDEX thanks_to_created ON thanks (to_user_id, created_at);
+CREATE INDEX thanks_from_created ON thanks (from_user_id, created_at);
+CREATE INDEX thanks_task ON thanks (task_id);
 `;
 
 export type TestDb = ReturnType<typeof createTestDb>['db'];

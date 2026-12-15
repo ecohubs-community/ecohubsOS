@@ -12,6 +12,7 @@ import { user } from '$lib/server/db/schema';
 import { isListed, reachLabel } from '$lib/contact';
 import { parseGroupsJson, resolveRole } from '$lib/policy';
 import { ROLE_LABEL, initials } from '$lib/members';
+import type { ThankablePerson } from '$lib/thanks';
 import { areaLabel, parseLanguages, parseProjects, parseStringArray } from '$lib/profile-options';
 
 export type MemberRow = typeof user.$inferSelect;
@@ -107,6 +108,17 @@ export async function listDirectory(): Promise<DirectoryCard[]> {
 			};
 		})
 		.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Everyone in the directory but one, for picking who to thank. */
+export async function thankablePeople(exceptId: string): Promise<ThankablePerson[]> {
+	return (await listDirectory())
+		.filter((m) => m.id !== exceptId)
+		.map((m) => ({
+			id: m.id,
+			name: m.name,
+			description: [m.roleLabel, m.location].filter(Boolean).join(' · ')
+		}));
 }
 
 export async function findMember(id: string): Promise<MemberRow | undefined> {

@@ -20,6 +20,7 @@
 
 import { db } from '$lib/server/db';
 import {
+	taskBoosts,
 	taskComments,
 	taskDependencies,
 	taskEvents,
@@ -34,13 +35,17 @@ import { and, asc, desc, eq, inArray, isNull, sql, type SQL } from 'drizzle-orm'
 import {
 	creditTx,
 	debitTx,
+	InsufficientBalanceError,
 	promoteAfterCredit,
+	spendTx,
 	type LedgerResult,
 	type LedgerTx
 } from '$lib/server/ledger';
 import { recordParticipation } from '$lib/server/participation';
 import { apiLogger } from '$lib/server/logger';
+import { payBoostsTx, refundBoostsTx } from '$lib/server/tasks/boosts';
 import { announceFinished, announceNew } from '$lib/server/tasks/discord';
+import { KEY_REUSED, requestKey } from '$lib/server/request-key';
 import { can, parseGroupsJson, POLICY, xpFromEco, type MembershipStatus } from '$lib/policy';
 import { getLevel } from '$lib/utils/balances.utils';
 import {
@@ -217,7 +222,11 @@ export function factsFor(tx: Tx, task: Task, viewerId: string): TaskForActions {
 		assigneeId: task.assigneeId,
 		takeoverRequestedBy: task.takeoverRequestedBy,
 		waiting: task.state === 'open' && task.groupId !== null && isWaiting(tx, task.id),
-		reviewed: task.state === 'in_review' && reviewedLatest(tx, viewerId, [task.id]).has(task.id)
+		reviewed: task.state === 'in_review' && reviewedLatest(tx, viewerId, [task.id]).has(task.id),
+		doerLeft:
+			task.state === 'done' &&
+			task.assigneeId !== null &&
+			statusOf(tx, task.assigneeId) === 'exited'
 	};
 }
 
@@ -259,7 +268,9 @@ const ACTION_STATES: Record<TaskAction, readonly TaskState[]> = {
 		'done',
 		'cancelled',
 		'archived'
-	]
+	],
+	boost: ['open', ...IN_PROGRESS],
+	thank: ['done']
 };
 
 const BLOCKED_MESSAGE: Record<BlockedReason, string> = {
@@ -279,6 +290,12 @@ function refusal(
 ): TaskError {
 	const view = can('task.view', viewer);
 	if (!view.allowed) return new TaskError(403, view.message);
+	if (action === 'boost') {
+		if (!ACTION_STATES.boost.includes(task.state))
+			return new TaskError(409, "This task can't be boosted right now.");
+		if (task.assigneeId === viewer.id)
+			return new TaskError(403, "You can't boost a task you're doing yourself.");
+	}
 	if (!ACTION_STATES[action].includes(task.state)) {
 		return new TaskError(409, action === 'take' ? 'Someone else just took this task.' : CONFLICT);
 	}
@@ -418,7 +435,11 @@ export function chargePenaltyTx(
 	});
 }
 
-/** Pay the assignee for an approved task, unless their membership has ended. */
+/**
+ * Pay the assignee for an approved task: the task's own ECO and XP as one
+ * credit, then every boost in full. When nobody can be paid (no assignee, or
+ * their membership has ended) the boosts go back to the people who gave them.
+ */
 function payTx(
 	tx: Tx,
 	task: Task,
@@ -427,8 +448,11 @@ function payTx(
 	now: Date,
 	after: After
 ): void {
-	if (!task.assigneeId) return;
-	if (statusOf(tx, task.assigneeId) === 'exited') return;
+	if (!task.assigneeId || statusOf(tx, task.assigneeId) === 'exited') {
+		refundBoostsTx(tx, task, reviewerId, now);
+		return;
+	}
+	payBoostsTx(tx, task, task.assigneeId, reviewerId, now);
 	const pay = taskPayout({
 		base: task.rewardEco,
 		bonusEarned: task.bonusEarned,
@@ -1063,10 +1087,12 @@ export function cancelTask(
 			now,
 			byCreator ? isNull(tasks.assigneeId) : undefined
 		);
+		const boostsReturned = refundBoostsTx(tx, task, actorId, now);
 		writeEvent(tx, task.id, 'cancelled', actorId, now, {
 			reason,
 			byCreator: task.creatorId === actorId,
-			from: task.assigneeId
+			from: task.assigneeId,
+			...(boostsReturned > 0 ? { boostsReturned } : {})
 		});
 		if (row.groupId) settleGroupTx(tx, row.groupId, actorId, now, after);
 		return row;
@@ -1091,6 +1117,54 @@ export function archiveTask(actorId: string, taskId: string, now = new Date()): 
 			now
 		);
 		writeEvent(tx, task.id, 'archived', actorId, now, { from: task.state });
+		return row;
+	});
+}
+
+/**
+ * Put some of your own ECO on a task, on top of its reward. It leaves the
+ * balance now and is held until the task is approved or cancelled. `rawKey`
+ * makes a repeated request harmless (see `$lib/server/request-key.ts`).
+ */
+export function boostTask(
+	actorId: string,
+	taskId: string,
+	rawEco: unknown,
+	rawKey: unknown,
+	now = new Date()
+): Task {
+	const eco = POLICY.boosts.amounts.find((a) => a === rawEco);
+	if (eco === undefined) throw new TaskError(400, 'Pick one of the amounts.');
+	const id = requestKey(rawKey);
+	// Before the action is checked: the task may have moved on since the first
+	// request (sent in, finished), and the answer is still "it went through".
+	const repeated = db.transaction((tx) => {
+		const before = tx.select().from(taskBoosts).where(eq(taskBoosts.id, id)).get();
+		if (!before) return null;
+		if (before.userId !== actorId || before.taskId !== taskId || before.eco !== eco)
+			throw new TaskError(409, KEY_REUSED);
+		return loadTask(tx, taskId);
+	});
+	if (repeated) return repeated;
+	return act('boost', actorId, taskId, now, ({ tx, task }) => {
+		const row = transition(tx, task.id, [task.state], {}, now, sameAssignee(task.assigneeId));
+		tx.insert(taskBoosts)
+			.values({ id, taskId: task.id, userId: actorId, eco, createdAt: now })
+			.run();
+		try {
+			spendTx(tx, actorId, {
+				eco,
+				kind: 'boost',
+				source: { type: 'task_boost', id },
+				actorId,
+				reason: `Boost: ${task.title}`,
+				at: now
+			});
+		} catch (err) {
+			if (err instanceof InsufficientBalanceError) throw new TaskError(409, err.memberMessage);
+			throw err;
+		}
+		writeEvent(tx, task.id, 'boosted', actorId, now, { eco });
 		return row;
 	});
 }

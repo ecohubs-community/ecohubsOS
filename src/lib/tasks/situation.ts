@@ -6,7 +6,8 @@
  * design canvas's, with the numbers worked out from the task.
  */
 
-import { POLICY, xpFromEco } from '$lib/policy';
+import { firstName as givenName } from '$lib/members';
+import { POLICY } from '$lib/policy';
 import { getSize } from '$lib/tasks/sizes';
 import { onTimeExtra, penaltyFor, taskPayout } from '$lib/tasks/payout';
 import type { TaskAction } from '$lib/tasks/actions';
@@ -17,11 +18,13 @@ import {
 	ago,
 	countWord,
 	dayName,
+	joinAnd,
 	longDate,
 	overdueBy,
 	remaining,
 	shortDate,
 	timeLeft,
+	thankedBy,
 	waitsForLabel,
 	when,
 	type Tag
@@ -402,7 +405,8 @@ export function situationFor(
 			const pay = taskPayout({
 				base,
 				bonusEarned: task.bonusEarned,
-				wentOverdue: task.wentOverdue
+				wentOverdue: task.wentOverdue,
+				boosts: task.boosters.map((b) => b.eco)
 			});
 			const checker = task.approval?.reviewer?.name
 				? firstName(task.approval.reviewer.name)
@@ -419,11 +423,18 @@ export function situationFor(
 			if (pay.onTimeEco > 0)
 				rows.push({ label: 'Finished on time', value: `+${pay.onTimeEco} ECO` });
 			if (pay.lateEco > 0) rows.push({ label: 'Finished late', value: `−${pay.lateEco} ECO` });
+			if (pay.boostEco > 0)
+				rows.push({
+					label: `Boosted by ${boosterNames(task)}`,
+					value: `+${pay.boostEco} ECO`
+				});
 			s.paid = {
 				rows,
 				to: `Paid to ${assignee}`,
-				total: `${pay.taskEco} ECO · ${xpFromEco(pay.taskEco)} XP`
+				total: `${pay.eco} ECO · ${pay.xp} XP`
 			};
+			if (has('thank')) s.secondary = act('thank', `Say thanks to ${givenName(assignee)}`);
+			if (task.thankedBy > 0) s.under = `${thankedBy(task.thankedBy)}.`;
 			return s;
 		}
 
@@ -431,6 +442,11 @@ export function situationFor(
 			const who = task.cancel?.byCreator ? 'The person who posted it' : 'A steward';
 			const reason = task.cancel?.reason ? `: ${task.cancel.reason}` : '.';
 			const s = blank('cancelled', 'No longer needed', `${who} cancelled this${reason}`);
+			const returned = task.cancel?.boostsReturned ?? 0;
+			if (returned > 0) {
+				if (!/[.!?…]$/.test(s.line)) s.line += '.';
+				s.line += ` The ${returned} ECO in boosts went back to the people who gave it.`;
+			}
 			s.tag = { label: 'Cancelled', tone: 'grey' };
 			return s;
 		}
@@ -441,6 +457,12 @@ export function situationFor(
 			return s;
 		}
 	}
+}
+
+/** "Ana and Tomás", or "5 people" when the names would not fit the row. */
+function boosterNames(task: TaskDetail): string {
+	const names = task.boosters.map((b) => givenName(b.person.name));
+	return names.length > 3 ? `${names.length} people` : joinAnd(names);
 }
 
 function giveBackFree(task: TaskDetail): Situation['more'] {

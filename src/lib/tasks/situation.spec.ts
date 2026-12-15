@@ -248,9 +248,54 @@ describe('the action box, case by case', () => {
 		expect(s.paid?.to).toBe('Paid to Jonas');
 	});
 
+	const boosters = (...names: string[]) =>
+		names.map((name) => ({ person: { id: name, name, avatar: null }, eco: 25 }));
+	const finished = (over: Parameters<typeof detail>[0] = {}, actions: TaskAction[] = []) =>
+		situationFor(detail({ state: 'done', assignee: JONAS, ...over }, actions), me, NOW);
+
+	it('done, with boosts in the list and the total but not in the XP', () => {
+		const s = finished({ bonusEarned: true, boosters: boosters('Ana Pereira', 'Tomás Lima') });
+		expect(s.paid?.rows.at(-1)).toEqual({ label: 'Boosted by Ana and Tomás', value: '+50 ECO' });
+		expect(s.paid?.total).toBe('175 ECO · 188 XP');
+	});
+
+	it('done late: the boost is not cut', () => {
+		const s = finished({ wentOverdue: true, boosters: boosters('Ana', 'Tomás') });
+		expect(s.paid?.total).toBe('140 ECO · 135 XP');
+	});
+
+	it('counts the boosters when there are too many to name', () => {
+		const s = finished({ boosters: boosters('A', 'B', 'C', 'D') });
+		expect(s.paid?.rows.at(-1)?.label).toBe('Boosted by 4 people');
+	});
+
+	it('done, offering thanks and counting them', () => {
+		const s = finished({ thankedBy: 2, assignee: { ...JONAS, name: 'Jonas Keller' } }, ['thank']);
+		expect(s.secondary).toMatchObject({ action: 'thank', label: 'Say thanks to Jonas' });
+		expect(s.under).toBe('Thanked by 2 people.');
+		expect(finished().secondary).toBeNull();
+		expect(finished().under).toBeNull();
+	});
+
+	it('cancelled, saying what went back', () => {
+		const cancelled = (reason: string | null) =>
+			situationFor(
+				detail({ state: 'cancelled', cancel: { reason, byCreator: false, boostsReturned: 50 } }),
+				me,
+				NOW
+			).line;
+		const back = 'The 50 ECO in boosts went back to the people who gave it.';
+		expect(cancelled('Done elsewhere')).toBe(`A steward cancelled this: Done elsewhere. ${back}`);
+		expect(cancelled('Done elsewhere!')).toBe(`A steward cancelled this: Done elsewhere! ${back}`);
+		expect(cancelled(null)).toBe(`A steward cancelled this. ${back}`);
+	});
+
 	it('cancelled', () => {
 		const s = situationFor(
-			detail({ state: 'cancelled', cancel: { reason: 'Done elsewhere', byCreator: false } }),
+			detail({
+				state: 'cancelled',
+				cancel: { reason: 'Done elsewhere', byCreator: false, boostsReturned: 0 }
+			}),
 			me,
 			NOW
 		);

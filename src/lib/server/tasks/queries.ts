@@ -27,19 +27,23 @@ import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql } from 'drizzle-o
 import { can, parseGroupsJson, POLICY, resolveRole, type MembershipStatus } from '$lib/policy';
 import { getLevel } from '$lib/utils/balances.utils';
 import { availableActions, canPostSteps, canTakeByAudience, type Viewer } from '$lib/tasks/actions';
-import { firstLine } from '$lib/tasks/words';
+import { FORMER_MEMBER } from '$lib/members';
+import { boostedBy, firstLine } from '$lib/tasks/words';
 import type { TaskSize } from '$lib/tasks/sizes';
 import { TASK_AUDIENCES, type TaskAudience, type TaskState } from '$lib/tasks/types';
-import type {
-	GroupCard,
-	HistoryItem,
-	LeaderRow,
-	Person,
-	TaskCard,
-	TaskDetail,
-	ViewerSummary
+import {
+	isGroupCard,
+	type GroupCard,
+	type HistoryItem,
+	type LeaderRow,
+	type Person,
+	type TaskCard,
+	type TaskDetail,
+	type ViewerSummary
 } from '$lib/tasks/view';
 import { latestProofs, loadViewer, reviewedLatest } from '$lib/server/tasks/service';
+import { boostTotal, shownBoosts, type Booster } from '$lib/server/tasks/boosts';
+import { thankedByCounts } from '$lib/server/thanks';
 import type { TaskTodoSummary } from '$lib/todo';
 
 const SETTLED: TaskState[] = ['done', 'cancelled', 'archived'];
@@ -105,7 +109,7 @@ function person(
 	id: string | null,
 	legacyName?: string | null
 ): Person | null {
-	if (id) return people.get(id) ?? { id: null, name: 'A former member', avatar: null };
+	if (id) return people.get(id) ?? { id: null, name: FORMER_MEMBER, avatar: null };
 	if (legacyName) return { id: null, name: legacyName, avatar: null };
 	return null;
 }
@@ -122,11 +126,34 @@ interface Context {
 	stepCount: Map<string, number>;
 	/** In-review tasks whose latest work the viewer already checked. */
 	reviewed: Set<string>;
+	boosts: Map<string, Booster[]>;
+	/** Done tasks whose doer is no longer a member. */
+	doerLeft: Set<string>;
+	thankedBy: Map<string, number>;
 }
 
 function reviewedBy(viewerId: string, rows: Task[]): Set<string> {
 	const ids = rows.filter((t) => t.state === 'in_review').map((t) => t.id);
 	return db.transaction((tx) => reviewedLatest(tx, viewerId, ids));
+}
+
+function doneByLeavers(rows: Task[]): Set<string> {
+	const done = rows.filter((t) => t.state === 'done' && t.assigneeId !== null);
+	if (done.length === 0) return new Set();
+	const left = new Set(
+		db
+			.select({ id: userTable.id })
+			.from(userTable)
+			.where(
+				and(
+					inArray(userTable.id, [...new Set(done.map((t) => t.assigneeId as string))]),
+					eq(userTable.membershipStatus, 'exited')
+				)
+			)
+			.all()
+			.map((r) => r.id)
+	);
+	return new Set(done.filter((t) => left.has(t.assigneeId as string)).map((t) => t.id));
 }
 
 function waitsFor(task: Task, ctx: Context): number[] {
@@ -147,10 +174,12 @@ function card(task: Task, ctx: Context): TaskCard {
 			assigneeId: task.assigneeId,
 			takeoverRequestedBy: task.takeoverRequestedBy,
 			waiting: waits.length > 0,
-			reviewed: ctx.reviewed.has(task.id)
+			reviewed: ctx.reviewed.has(task.id),
+			doerLeft: ctx.doerLeft.has(task.id)
 		},
 		ctx.viewer
 	);
+	const boosts = ctx.boosts.get(task.id) ?? [];
 	const group = task.groupId ? ctx.groups.get(task.groupId) : undefined;
 	return {
 		id: task.id,
@@ -176,12 +205,15 @@ function card(task: Task, ctx: Context): TaskCard {
 		createdAt: task.createdAt.toISOString(),
 		bonusEarned: task.bonusEarned,
 		wentOverdue: task.wentOverdue,
+		boostEco: boostTotal(boosts),
+		boosterCount: boosts.length,
+		thankedBy: ctx.thankedBy.get(task.id) ?? 0,
 		actions: [...actions],
 		blocked
 	};
 }
 
-/** Load tasks and everything their cards need, in four queries. */
+/** Load tasks and everything their cards need, in a fixed number of queries. */
 function contextFor(viewer: Viewer, rows: Task[], extraGroupTaskIds: Task[] = []): Context {
 	const all = [...rows, ...extraGroupTaskIds];
 	const byId = new Map(all.map((t) => [t.id, t]));
@@ -218,8 +250,19 @@ function contextFor(viewer: Viewer, rows: Task[], extraGroupTaskIds: Task[] = []
 	const people = loadPeople(
 		[...byId.values()].flatMap((t) => [t.creatorId, t.assigneeId, t.takeoverRequestedBy])
 	);
-	const reviewed = reviewedBy(viewer.id, [...byId.values()]);
-	return { viewer, people, deps, byId, groups, stepCount, reviewed };
+	const known = [...byId.values()];
+	return {
+		viewer,
+		people,
+		deps,
+		byId,
+		groups,
+		stepCount,
+		reviewed: reviewedBy(viewer.id, known),
+		boosts: shownBoosts(known),
+		doerLeft: doneByLeavers(known),
+		thankedBy: thankedByCounts(known.filter((t) => t.state === 'done').map((t) => t.id))
+	};
 }
 
 // ---------------------------------------------------------------------------
@@ -237,6 +280,13 @@ export interface TaskList {
 
 const byNewest = (a: { createdAt: string }, b: { createdAt: string }) =>
 	b.createdAt.localeCompare(a.createdAt);
+
+/** A boosted card: one with ECO held on something the viewer can take. */
+function isBoosted(item: TaskCard | GroupCard): boolean {
+	return isGroupCard(item)
+		? item.steps.some((s) => s.boostEco > 0 && s.actions.includes('take'))
+		: item.boostEco > 0;
+}
 
 export function listTasks(viewer: Viewer): TaskList {
 	const live = db
@@ -272,6 +322,9 @@ export function listTasks(viewer: Viewer): TaskList {
 			.map((t) => card(t, ctx));
 		forYou.push({ id: c.groupId, title: g?.title ?? c.title, bonusEco: g?.bonusEco ?? 0, steps });
 	}
+
+	// Boosted ones first; the sort is stable, so newest stays first in each half.
+	forYou.sort((a, b) => Number(isBoosted(b)) - Number(isBoosted(a)));
 
 	const notMine = (c: TaskCard) => c.assignee?.id !== viewer.id;
 	return {
@@ -400,24 +453,45 @@ export function taskDetail(taskId: string, viewer: Viewer): TaskDetail | null {
 		.all();
 
 	const metas = events.map((e) => parseMeta(e.metadata));
+	const boosts = ctx.boosts.get(task.id) ?? [];
 	const people = loadPeople([
 		...ctx.people.keys(),
 		...proofs.map((p) => p.submittedBy),
 		...reviews.map((r) => r.reviewerId),
 		...comments.map((c) => c.userId),
 		...events.map((e) => e.actorId),
+		...boosts.map((b) => b.userId),
 		...metas.flatMap((m) =>
 			[m.from, m.to, m.requester].filter((x): x is string => typeof x === 'string')
 		)
 	]);
 	const nameOf = (id: unknown) =>
-		typeof id === 'string' ? (people.get(id)?.name ?? 'A former member') : 'Someone';
+		typeof id === 'string' ? (people.get(id)?.name ?? FORMER_MEMBER) : 'Someone';
 
 	const history: HistoryItem[] = [];
-	events.forEach((e, i) => {
+	for (let i = 0; i < events.length; i++) {
+		const e = events[i];
+		const createdAt = e.createdAt.toISOString();
+		if (e.action === 'boosted') {
+			// Boosts one after another on the same day read as one line.
+			const perPerson = new Map<string | null, number>();
+			let j = i;
+			for (; j < events.length; j++) {
+				const b = events[j];
+				const day = b.createdAt.toISOString().slice(0, 10);
+				if (b.action !== 'boosted' || day !== createdAt.slice(0, 10)) break;
+				perPerson.set(b.actorId, (perPerson.get(b.actorId) ?? 0) + (Number(metas[j].eco) || 0));
+			}
+			i = j - 1;
+			const { who, amount } = boostedBy(
+				[...perPerson].map(([id, eco]) => ({ name: id ? nameOf(id) : FORMER_MEMBER, eco }))
+			);
+			history.push({ id: e.id, text: `${who} boosted it${amount}`, createdAt });
+			continue;
+		}
 		const text = historyText(e.action, e.actorId ? nameOf(e.actorId) : 'Someone', metas[i], nameOf);
-		if (text) history.push({ id: e.id, text, createdAt: e.createdAt.toISOString() });
-	});
+		if (text) history.push({ id: e.id, text, createdAt });
+	}
 
 	const lastCancel = [...events].reverse().find((e) => e.action === 'cancelled');
 	const cancelMeta = lastCancel ? parseMeta(lastCancel.metadata) : null;
@@ -483,11 +557,16 @@ export function taskDetail(taskId: string, viewer: Viewer): TaskDetail | null {
 			createdAt: c.createdAt.toISOString()
 		})),
 		history,
+		boosters: boosts.map((b) => ({
+			person: person(people, b.userId) ?? { id: null, name: FORMER_MEMBER, avatar: null },
+			eco: b.eco
+		})),
 		cancel:
 			task.state === 'cancelled' && cancelMeta
 				? {
 						reason: typeof cancelMeta.reason === 'string' ? cancelMeta.reason : null,
-						byCreator: cancelMeta.byCreator === true
+						byCreator: cancelMeta.byCreator === true,
+						boostsReturned: Number(cancelMeta.boostsReturned) || 0
 					}
 				: null,
 		approval: lastApproval

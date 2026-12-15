@@ -3,12 +3,10 @@
 ## Purpose
 
 What an approved task pays in ECO and XP, the on-time bonus and the late penalty, and the finishing bonus of a task with steps, split by what each step pays. Payments are ledger credits in the approval's transaction; XP never comes from boosts.
-
 ## Requirements
-
 ### Requirement: What an approved task pays
 
-On approval the assignee SHALL be paid, in the same transaction as the approval: ECO = round(base × (1.25 if `bonus_earned` else 1) − (0.1 × base if `went_overdue` else 0)), and XP = `xpFromEco` of that ECO. Boosts (PR 8) SHALL be added to the ECO in full after the XP is computed, so a boost never creates XP. The payout SHALL be one `task_reward` ledger credit whose source is the approval's `task_events` row.
+On approval the assignee SHALL be paid, in the same transaction as the approval: ECO = round(base × (1.25 if `bonus_earned` else 1) − (0.1 × base if `went_overdue` else 0)), and XP = `xpFromEco` of that ECO. Boosts held on the task SHALL be paid in full on top, after the XP is computed, so a boost never creates XP. The task's own ECO and XP SHALL be one `task_reward` ledger credit whose source is the approval's `task_events` row; each boost SHALL be its own `boost_payout` credit whose source is the `task_boosts` row.
 
 #### Scenario: On time
 
@@ -104,3 +102,4 @@ A payout SHALL read the assignee's membership status inside its transaction and 
 
 - **WHEN** the approval's transaction reads the assignee's status as exited (their exit has not yet released the task)
 - **THEN** the task is done and no ledger row is written for them
+

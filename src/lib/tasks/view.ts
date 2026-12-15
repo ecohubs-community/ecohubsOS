@@ -45,6 +45,12 @@ export interface TaskCard {
 	createdAt: string;
 	bonusEarned: boolean;
 	wentOverdue: boolean;
+	/** ECO members added: held while the task is live, paid once it is done. */
+	boostEco: number;
+	/** How many people that came from. */
+	boosterCount: number;
+	/** How many people said thanks for it. */
+	thankedBy: number;
 	/** From `availableActions`, for this viewer. */
 	actions: TaskAction[];
 	blocked: BlockedReason | null;
@@ -110,8 +116,10 @@ export interface TaskDetail extends TaskCard {
 	reviews: ReviewView[];
 	comments: CommentView[];
 	history: HistoryItem[];
-	/** Why it was cancelled, and by whom, when it was. */
-	cancel: { reason: string | null; byCreator: boolean } | null;
+	/** Who boosted it, one entry per person. */
+	boosters: { person: Person; eco: number }[];
+	/** Why it was cancelled, by whom, and how much boosted ECO went back, when it was. */
+	cancel: { reason: string | null; byCreator: boolean; boostsReturned: number } | null;
 	/** The approval that finished it. */
 	approval: { reviewer: Person | null; at: string } | null;
 }

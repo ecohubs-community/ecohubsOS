@@ -7,12 +7,24 @@ import { JONAS, LEA, NOW, at, detail, me, person } from '$lib/tasks/test/fixture
 import type { TaskAction } from '$lib/tasks/actions';
 import type { TaskDetail } from '$lib/tasks/view';
 
-function show(task: TaskDetail, opts: { steward?: boolean; viewer?: typeof me } = {}) {
+function show(
+	task: TaskDetail,
+	opts: { steward?: boolean; viewer?: typeof me; eco?: number } = {}
+) {
 	const onaction = vi.fn(
-		async (action: TaskAction, body?: Record<string, string>) => (void [action, body], true)
+		async (action: TaskAction, body?: Record<string, string | number>) => (
+			void [action, body],
+			true
+		)
 	);
 	const situation = situationFor(task, opts.viewer ?? me, NOW);
-	render(ActionBox, { situation, task, steward: opts.steward ?? false, onaction });
+	render(ActionBox, {
+		situation,
+		task,
+		steward: opts.steward ?? false,
+		eco: opts.eco ?? 0,
+		onaction
+	});
 	return onaction;
 }
 
@@ -148,5 +160,102 @@ describe('ActionBox', () => {
 		await userEvent.fill(page.getByLabelText(/Why is it no longer needed/), 'The visit moved.');
 		await page.getByRole('button', { name: 'Cancel the task' }).click();
 		expect(onaction).toHaveBeenCalledWith('cancel', { reason: 'The visit moved.' });
+	});
+});
+
+describe('boosting from the action box', () => {
+	const amount = (n: number) => page.getByRole('button', { name: `${n} ECO`, exact: true });
+	const boost = () => page.getByRole('button', { name: 'Boost', exact: true });
+
+	it('sends nothing before the second press, and says what is left first', async () => {
+		const onaction = show(detail({}, ['take', 'boost']), { eco: 410 });
+		await expect.element(page.getByText(/You have 410\./)).toBeVisible();
+		expect(boost().query()).toBeNull();
+		await amount(50).click();
+		await expect.element(page.getByText('360 ECO left after')).toBeVisible();
+		expect(onaction).not.toHaveBeenCalled();
+		await boost().click();
+		expect(onaction).toHaveBeenCalledWith('boost', { eco: 50, key: expect.any(String) });
+		await expect.element(boost()).not.toBeInTheDocument();
+	});
+
+	it('puts an amount back when it is pressed again', async () => {
+		show(detail({}, ['boost']), { eco: 410 });
+		await amount(25).click();
+		await expect.element(amount(25)).toHaveAttribute('aria-pressed', 'true');
+		await amount(25).click();
+		expect(boost().query()).toBeNull();
+	});
+
+	it('uses the same key for a retry, another for another amount or the next boost', async () => {
+		const onaction = show(detail({}, ['boost']), { eco: 410 });
+		const key = (call: number) => onaction.mock.calls[call][1]?.key;
+		onaction.mockResolvedValueOnce(false);
+		await amount(25).click();
+		await boost().click();
+		await amount(50).click();
+		await boost().click();
+		await amount(25).click();
+		await boost().click();
+		await amount(25).click();
+		await boost().click();
+		expect(onaction).toHaveBeenCalledTimes(4);
+		expect(key(2)).toBe(key(0));
+		expect(key(1)).not.toBe(key(0));
+		expect(key(3)).not.toBe(key(2));
+	});
+
+	it('turns off what the balance does not cover', async () => {
+		show(detail({}, ['boost']), { eco: 60 });
+		await expect.element(amount(50)).toBeEnabled();
+		await expect.element(amount(100)).toBeDisabled();
+	});
+
+	it('says so in one line when there is too little for any boost', async () => {
+		show(detail({}, ['boost']), { eco: 10 });
+		await expect.element(page.getByText(/The smallest boost is 25 ECO\./)).toBeVisible();
+		expect(amount(25).query()).toBeNull();
+	});
+
+	it.each([
+		['level', { whoCanTake: 'experienced' as const }],
+		['full', {}],
+		['trial_late', { state: 'overdue' as const, assignee: JONAS, dueAt: at(-2) }]
+	] as const)('is there when taking is not (%s)', async (blocked, over) => {
+		show(detail({ ...over, blocked }, ['boost']), { eco: 100 });
+		await expect.element(page.getByText('Boost this task')).toBeVisible();
+		expect(page.getByRole('button', { name: "I'll do it" }).query()).toBeNull();
+	});
+
+	it('is not there for the person doing the task', async () => {
+		show(detail({ state: 'taken', assignee: person('me', 'Me'), dueAt: at(3) }, ['submit']), {
+			eco: 100
+		});
+		await expect.element(page.getByText("You're on it")).toBeVisible();
+		expect(page.getByText('Boost this task').query()).toBeNull();
+	});
+
+	it('gives way while a step is open, and still knows a boost whose answer was lost', async () => {
+		const onaction = show(
+			detail({ state: 'overdue', assignee: JONAS, dueAt: at(-2) }, ['cancel', 'boost']),
+			{ steward: true, eco: 100 }
+		);
+		onaction.mockResolvedValueOnce(false);
+		await amount(25).click();
+		await boost().click();
+		await page.getByRole('button', { name: 'Cancel' }).click();
+		await expect.element(page.getByText('Cancel this task?')).toBeVisible();
+		await expect.element(page.getByText('Boost this task')).not.toBeVisible();
+		await page.getByRole('button', { name: 'Back' }).click();
+		await boost().click();
+		expect(onaction.mock.calls[1][1]?.key).toBe(onaction.mock.calls[0][1]?.key);
+	});
+
+	it('offers thanks on a done task as a plain button', async () => {
+		const onaction = show(detail({ state: 'done', assignee: JONAS }, ['thank']));
+		const button = page.getByRole('button', { name: 'Say thanks to Jonas' });
+		await expect.element(button).toHaveClass(/btn-secondary/);
+		await button.click();
+		expect(onaction).toHaveBeenCalledWith('thank');
 	});
 });

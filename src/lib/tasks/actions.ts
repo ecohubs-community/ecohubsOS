@@ -42,7 +42,9 @@ export type TaskAction =
 	| 'reopen'
 	| 'archive'
 	| 'edit'
-	| 'comment';
+	| 'comment'
+	| 'boost'
+	| 'thank';
 
 /**
  * Why the main action (take, or offer to take over) is not on offer, when the
@@ -70,6 +72,8 @@ export interface TaskForActions {
 	 * matters when a task needs more than one approval (imported tasks).
 	 */
 	reviewed?: boolean;
+	/** Computed: the membership of the person doing it has ended. */
+	doerLeft?: boolean;
 }
 
 /** The person looking, with the counts the rules need. */
@@ -180,6 +184,13 @@ export function availableActions(task: TaskForActions, viewer: Viewer): Availabl
 		else if (!canTakeByAudience(task.whoCanTake, viewer)) blocked = audienceBlock(task.whoCanTake);
 		else if (full) blocked = 'full';
 		else actions.add('request_takeover');
+	}
+
+	// Giving ECO: on top of the reward while someone can still finish it, or as
+	// thanks once it is done. Never to yourself.
+	if (can('eco.spend', viewer).allowed && !isAssignee) {
+		if (task.state === 'open' || IN_PROGRESS.includes(task.state)) actions.add('boost');
+		if (task.state === 'done' && task.assigneeId !== null && !task.doerLeft) actions.add('thank');
 	}
 
 	// Checking work.

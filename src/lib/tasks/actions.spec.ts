@@ -192,7 +192,8 @@ describe('stewards', () => {
 		);
 		expect(actions(task({ state: 'done', assigneeId: 'x' }), steward())).toEqual([
 			'archive',
-			'comment'
+			'comment',
+			'thank'
 		]);
 	});
 });
@@ -251,14 +252,47 @@ describe('every state × viewer × audience', () => {
 						// Steward-only actions.
 						for (const a of ['release', 'reopen', 'archive', 'approve_anyway'] as const)
 							if (got.has(a)) expect(isManage).toBe(true);
-						// Nothing moves once done, except archiving.
+						// Nothing moves once done, except archiving and saying thanks.
 						if (state === 'done')
-							expect([...got].every((a) => a === 'comment' || a === 'archive')).toBe(true);
+							expect([...got].every((a) => ['comment', 'archive', 'thank'].includes(a))).toBe(true);
+						// Boost: everyone but the doer, on anything open or in progress.
+						expect(got.has('boost')).toBe(
+							state === 'open' ||
+								(side !== 'assignee' && ['taken', 'overdue', 'changes_requested'].includes(state))
+						);
+						// Thanks: everyone but the doer, once it is done.
+						expect(got.has('thank')).toBe(side !== 'assignee' && state === 'done');
 						checked++;
 					}
 		expect(checked).toBe(
 			TASK_STATES.length * TASK_AUDIENCES.length * viewers.length * sides.length
 		);
+	});
+});
+
+describe('giving ECO on a task', () => {
+	it('offers a boost in the three cases that block taking', () => {
+		const cases: [TaskForActions, Viewer, string][] = [
+			[task({ whoCanTake: 'experienced' }), member(1), 'level'],
+			[task(), member(1, { inProgress: 3 }), 'full'],
+			[held('overdue'), trial(), 'trial_late']
+		];
+		for (const [t, v, why] of cases) {
+			const r = availableActions(t, v);
+			expect(r.blocked).toBe(why);
+			expect(r.actions.has('boost')).toBe(true);
+		}
+	});
+
+	it('offers neither to a member on standby', () => {
+		const v = member(2, { status: 'standby' });
+		expect(actions(task(), v)).not.toContain('boost');
+		expect(actions(held('done'), v)).not.toContain('thank');
+	});
+
+	it('has nobody to thank when the doer left or is not known', () => {
+		expect(actions({ ...held('done'), doerLeft: true }, member(1))).not.toContain('thank');
+		expect(actions(task({ state: 'done' }), member(1))).not.toContain('thank');
 	});
 });
 
