@@ -1,3 +1,4 @@
+import { invalidateAll } from '$app/navigation';
 import { auth } from '$lib/auth.svelte';
 import { toast } from '$lib/toast.svelte';
 import { WAYFINDER_VIDEOS, WELCOME_VIDEO_ID, findWayfinderVideo } from '$lib/wayfinder/videos';
@@ -74,6 +75,10 @@ class WayfinderState {
 					`You earned ${data.reward.eco} ECO`,
 					`+${data.reward.xp} XP for finishing “${title}”`
 				);
+				// The header and Home read balances from the layout load, so reload
+				// it to show the new figures. (A promotion this XP earns runs on the
+				// server after the response, so a new role shows on a later load.)
+				void invalidateAll();
 			}
 		} catch (e) {
 			console.error('Failed to mark Wayfinder video as watched:', e);

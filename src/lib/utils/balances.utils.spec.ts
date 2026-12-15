@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getLevel, xpForLevel, levelProgress } from './balances.utils';
+import { getLevel, xpForLevel, levelProgress, toBalances } from './balances.utils';
 
 describe('getLevel', () => {
 	// Confirmed against live Offcoin readings: 1028 XP → level 3, 4903 XP → 7.
@@ -90,5 +90,20 @@ describe('levelProgress', () => {
 		expect(p.xpIntoLevel).toBe(0);
 		expect(p.percent).toBe(0);
 		expect(p.xpToNextLevel).toBe(100);
+	});
+});
+
+describe('toBalances', () => {
+	it('bundles totals, level and progress', () => {
+		expect(toBalances({ eco: 40, xp: 150 })).toMatchObject({
+			eco: 40,
+			xp: 150,
+			level: 1,
+			progress: { levelStartXp: 100, nextLevelXp: 400, xpIntoLevel: 50 }
+		});
+	});
+
+	it('reads missing totals as zero', () => {
+		expect(toBalances({ eco: null, xp: null })).toMatchObject({ eco: 0, xp: 0, level: 0 });
 	});
 });

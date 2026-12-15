@@ -63,6 +63,7 @@
 		onboardingProgress: string;
 		onboardingStartedAt: string | null;
 		onboardingCompletedAt: string | null;
+		/** Ledger balances; null only for a pending login, which has no account. */
 		xp: number | null;
 		eco: number | null;
 		level: number | null;
@@ -339,20 +340,13 @@
 {/snippet}
 
 {#snippet points(member: Member)}
-	<!-- Null is "never synced", not zero. Offcoin accounts start at 0, so a zero
-	     here would state something about the member we never looked up. Each
-	     figure is nullable on its own: a member linked before the ECO column
-	     existed has a level and no balance. -->
-	{#if member.pendingLogin}
+	<!-- A pending login has no account yet, so it has no balances to show. -->
+	{#if member.pendingLogin || member.xp === null || member.eco === null}
 		<span class="text-stone-400">--</span>
 	{:else}
-		<span title={member.xp === null ? 'No XP synced yet' : 'XP'}
-			>{member.xp === null ? '--' : member.xp.toLocaleString()}</span
-		>
+		<span title="XP">{member.xp.toLocaleString()}</span>
 		<span class="text-stone-400">/</span>
-		<span title={member.eco === null ? 'No ECO balance synced yet' : 'ECO balance'}
-			>{member.eco === null ? '--' : member.eco.toLocaleString()}</span
-		>
+		<span title="ECO balance">{member.eco.toLocaleString()}</span>
 	{/if}
 {/snippet}
 
@@ -693,7 +687,7 @@
 			{/each}
 			<p class="mt-2 text-[13px] leading-relaxed text-stone-600">
 				Steward is the only role you can change here, and each change goes on the membership log
-				with your name. Member comes with the Offcoin level, and admin is granted in Authentik.
+				with your name. Member comes with reaching Level 1, and admin is granted in Authentik.
 			</p>
 
 			<!-- Tool access -->
@@ -758,10 +752,10 @@
 					<dt class="text-stone-600">Onboarding finished</dt>
 					<dd>{formatDate(member.onboardingCompletedAt)}</dd>
 				{/if}
-				<dt class="text-stone-600">Offcoin level</dt>
+				<dt class="text-stone-600">Level</dt>
 				<dd>
 					{#if member.level === null}
-						<span class="text-stone-500">Not synced yet</span>
+						<span class="text-stone-400">--</span>
 					{:else}
 						<span class="font-mono">L{member.level}</span>
 					{/if}

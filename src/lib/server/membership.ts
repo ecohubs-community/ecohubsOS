@@ -19,16 +19,17 @@ import {
 	type Role
 } from '$lib/policy';
 import { parseGroups } from '$lib/server/authz';
+import { getLevel } from '$lib/utils/balances.utils';
 
 type Locals = RequestEvent['locals'];
 
 /**
  * Build the policy context for the current request.
  *
- * `level` comes from the Offcoin snapshot on the user row, never a live Offcoin
- * call — an outage must not be able to demote anyone. It also never decides an
- * allow/deny on its own: authorization is settled by Authentik group
- * membership, so a stale snapshot can only make a denial *message* imprecise.
+ * `level` is computed from the ledger's XP total on the user row. It never
+ * decides an allow/deny on its own: authorization is settled by Authentik group
+ * membership, so the level only shapes a denial *message* and the rules that
+ * deliberately read it (e.g. task eligibility).
  *
  * `status` defaults to `active` only for the anonymous case; every account row
  * has the column with an `active` default.
@@ -40,7 +41,7 @@ export function getMemberContext(
 	return {
 		groups: parseGroups(locals),
 		status: locals.user?.membershipStatus ?? 'active',
-		level: locals.user?.offcoinLevel ?? 0,
+		level: getLevel(locals.user?.xp ?? 0),
 		...overrides
 	};
 }

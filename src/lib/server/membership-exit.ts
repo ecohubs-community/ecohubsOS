@@ -3,7 +3,7 @@
  *
  * `executeExit` is the one place a membership actually ends. It is deliberately
  * a single service rather than logic spread across the routes that trigger it,
- * because an exit has to reach four systems and a partial exit is worse than
+ * because an exit has to reach several systems and a partial exit is worse than
  * none: someone locked out of the OS but still holding a Discord role and a
  * newsletter subscription looks, to them, like a bug rather than a decision.
  *
@@ -27,11 +27,12 @@ import {
 	setAuthentikUserActive
 } from '$lib/server/authentik';
 import { unsubscribeFromNewsletter } from '$lib/server/listmonk';
-import { NotFoundError } from '@offcoin/sdk';
 import { getOffcoinClient, withMemberAlias } from '$lib/server/offcoin';
+import { zeroBalancesTx } from '$lib/server/ledger';
 import { removeDiscordMemberRole } from '$lib/server/discord';
 import { apiLogger } from '$lib/server/logger';
 import { closeAllForMember } from '$lib/server/contact-requests';
+import { releaseHeldTasksTx } from '$lib/server/tasks/service';
 
 export interface ExitResult {
 	/** The local status change — the only step that must succeed. */
@@ -42,8 +43,8 @@ export interface ExitResult {
 	sessionsRevoked: number;
 	newsletterUnsubscribed: boolean;
 	discordRoleRemoved: boolean;
-	/** True also when there was nothing to delete — the end state is what matters. */
-	offcoinMemberDeleted: boolean;
+	/** ECO and XP brought to zero by one ledger adjustment; history kept. */
+	balancesZeroed: boolean;
 	/** Anything that did not complete, for the caller to surface. */
 	warnings: string[];
 }
@@ -68,7 +69,7 @@ export async function executeExit(
 		sessionsRevoked: 0,
 		newsletterUnsubscribed: false,
 		discordRoleRemoved: false,
-		offcoinMemberDeleted: false,
+		balancesZeroed: false,
 		warnings: []
 	};
 
@@ -110,15 +111,33 @@ export async function executeExit(
 	// accepted ones as revoked. Local and cheap, so it isn't best-effort.
 	closeAllForMember(userId, now);
 
-	await db.insert(membershipEvents).values({
-		userId,
-		fromRole: resolveRole(previousGroups),
-		toRole: 'trial',
-		fromStatus: member.membershipStatus ?? 'active',
-		toStatus: 'exited',
-		reason,
-		actorUserId
+	// The audit row and the zeroing land together: the exit's event is the
+	// ledger row's source, so the history stays and a re-application starts at
+	// Level 0. Local and cheap, so it isn't best-effort.
+	db.transaction((tx) => {
+		// Tasks they hold go back to the list first, without penalty, so nothing
+		// is left assigned to someone who can no longer finish it.
+		releaseHeldTasksTx(tx, userId, actorUserId, now);
+		const [event] = tx
+			.insert(membershipEvents)
+			.values({
+				userId,
+				fromRole: resolveRole(previousGroups),
+				toRole: 'trial',
+				fromStatus: member.membershipStatus ?? 'active',
+				toStatus: 'exited',
+				reason,
+				actorUserId
+			})
+			.returning({ id: membershipEvents.id })
+			.all();
+		zeroBalancesTx(tx, userId, {
+			source: { type: 'membership_event', id: event.id },
+			actorId: actorUserId,
+			reason: 'Membership ended'
+		});
 	});
+	result.balancesZeroed = true;
 
 	// 2. Revoke sessions so the exit takes effect without waiting for expiry.
 	try {
@@ -165,6 +184,7 @@ export async function executeExit(
 	// 5. Discord. The id is stored on the user by the OAuth callback; members
 	//    who connected before that column existed only have it as a
 	//    `discord:<id>` alias on their Offcoin member, so fall back to that.
+	//    (Removed with the rest of the Offcoin code after cutover.)
 	try {
 		const discordUserId = member.discordUserId ?? (await findDiscordUserId(member.puckstackUserId));
 		if (discordUserId) {
@@ -183,56 +203,6 @@ export async function executeExit(
 		apiLogger.error({ err, userId }, 'Discord role removal failed on exit');
 		result.warnings.push('Discord role removal failed');
 	}
-
-	// 6. Offcoin, and it has to be last: step 5 reads the Discord id out of this
-	//    member's aliases, so deleting it earlier would take the only record of
-	//    which Discord account to strip.
-	//
-	//    Deleting rather than zeroing, because there is no `subtractXp` — and a
-	//    surviving member is not merely untidy. Re-application is meant to be "a
-	//    very new entry" at trial level, but the alias is derived from the
-	//    Puckstack user id, so someone who re-applies and reconnects the same
-	//    account resolves to their old member, and the level webhook promotes
-	//    them past trial on arrival.
-	if (member.puckstackUserId) {
-		try {
-			await withMemberAlias(member.puckstackUserId, (alias) =>
-				getOffcoinClient().members.delete(alias)
-			);
-			result.offcoinMemberDeleted = true;
-		} catch (err) {
-			// Already gone is the outcome we wanted.
-			if (err instanceof NotFoundError) {
-				result.offcoinMemberDeleted = true;
-			} else {
-				apiLogger.error({ err, userId }, 'Offcoin member deletion failed on exit');
-				result.warnings.push(
-					'Offcoin balance not cleared — re-application would resume the old level'
-				);
-			}
-		}
-	} else {
-		// Never connected Offcoin, so there is nothing to delete and the end state
-		// is already the one we want. Reporting false here would read as unfinished
-		// cleanup for a member who never had an Offcoin record.
-		result.offcoinMemberDeleted = true;
-	}
-
-	// Drop the local snapshot whichever way that went. It describes a member that
-	// should no longer exist, and `can()` reads `offcoinLevel` — leaving it set
-	// would let a returning trial member be gated as though they still held the
-	// level they left with.
-	await db
-		.update(userTable)
-		.set({
-			offcoinMemberId: null,
-			offcoinXp: null,
-			offcoinEco: null,
-			offcoinLevel: null,
-			offcoinSyncedAt: null,
-			updatedAt: new Date()
-		})
-		.where(eq(userTable.id, userId));
 
 	apiLogger.info({ userId, actorUserId, warnings: result.warnings.length }, 'Membership exited');
 	return result;

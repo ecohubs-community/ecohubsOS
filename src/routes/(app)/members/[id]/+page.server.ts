@@ -1,4 +1,5 @@
 import { error } from '@sveltejs/kit';
+import { toBalances } from '$lib/utils/balances.utils';
 import type { PageServerLoad } from './$types';
 import { guardPage } from '$lib/server/pages';
 import {
@@ -9,6 +10,8 @@ import {
 	type MemberRow
 } from '$lib/server/directory';
 import { viewerRequestState } from '$lib/server/contact-requests';
+import { hasCapability } from '$lib/server/membership';
+import { givingLimits, thanksReceivedBy } from '$lib/server/thanks';
 import { askState, canSeeContact, isListed, requestExpiresAt } from '$lib/contact';
 import { firstName, formatMonthYear, initials } from '$lib/members';
 import { parseLanguages, parseProjects, parseStringArray, timeLabel } from '$lib/profile-options';
@@ -130,8 +133,14 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		contact = { kind: 'none' };
 	}
 
+	const now = new Date();
 	return {
 		isSelf,
+		now: now.toISOString(),
+		thanks: thanksReceivedBy(owner.id),
+		canHideThanks: hasCapability('thanks.hide', locals),
+		// Null when the viewer can't thank this person.
+		giving: !isSelf && hasCapability('eco.spend', locals) ? givingLimits(viewer.id, now) : null,
 		contactMode: isSelf ? owner.contactMode : null,
 		profile: {
 			id: owner.id,
@@ -156,14 +165,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			hopingToLearn: owner.hopingToLearn ?? '',
 			values: parseStringArray(owner.profileValues)
 		},
-		// Hidden when there is no Offcoin link, so nobody sees zeros.
-		points: owner.offcoinSyncedAt
-			? {
-					level: owner.offcoinLevel ?? 0,
-					xp: owner.offcoinXp ?? 0,
-					eco: owner.offcoinEco ?? 0
-				}
-			: null,
+		// Every member has ledger balances, starting at zero.
+		points: toBalances(owner),
 		contact
 	};
 };

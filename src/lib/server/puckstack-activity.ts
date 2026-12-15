@@ -1,7 +1,7 @@
 /**
  * Folding Puckstack task activity into participation.
  *
- * The Offcoin webhook already tells us when someone *earns* XP, but plenty of
+ * The ledger already records when someone *earns* XP, but plenty of
  * real work does not end in a reward — picking up a task, commenting, being
  * assigned something. Puckstack's `/contributions/activity` reports when a
  * member last did any of it, and this folds that into `lastParticipationAt`.

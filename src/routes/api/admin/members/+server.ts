@@ -6,6 +6,7 @@ import { user, applications, session } from '$lib/server/db/schema';
 import { desc, isNotNull, max } from 'drizzle-orm';
 import { completionRequiredSubstepIds } from '$lib/onboarding/stepManager';
 import { daysSinceParticipation } from '$lib/server/participation';
+import { getLevel } from '$lib/utils/balances.utils';
 
 export const GET: RequestHandler = async ({ locals }) => {
 	// This route returns every member's email, level, balance and login history,
@@ -98,12 +99,11 @@ export const GET: RequestHandler = async ({ locals }) => {
 				onboardingProgress: u.onboardingProgress,
 				onboardingStartedAt: u.onboardingStartedAt?.toISOString() || null,
 				onboardingCompletedAt: u.onboardingCompletedAt?.toISOString() || null,
-				// The cached Offcoin snapshot, refreshed by the level sync and by any
-				// page that fetches live figures. Null means never synced, which the
-				// UI shows as "--" rather than as a zero the member has not earned.
-				xp: u.offcoinXp,
-				eco: u.offcoinEco,
-				level: u.offcoinLevel,
+				// Balances from the ledger, kept on the user row in the same
+				// transaction as each entry. Only a pending login (no account) has none.
+				xp: u.xp as number | null,
+				eco: u.eco as number | null,
+				level: getLevel(u.xp) as number | null,
 				avatarUrl: u.image,
 				walletAddress: u.walletAddress || null,
 				introWatchedAt: u.introWatchedAt?.toISOString() ?? null,

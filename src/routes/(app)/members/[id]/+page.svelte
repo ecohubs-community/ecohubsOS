@@ -3,10 +3,28 @@
 	import Avatar from '$lib/components/members/Avatar.svelte';
 	import RoleTag from '$lib/components/members/RoleTag.svelte';
 	import ContactPanel from '$lib/components/members/ContactPanel.svelte';
+	import ThanksCard from '$lib/components/thanks/ThanksCard.svelte';
+	import ThanksForm from '$lib/components/thanks/ThanksForm.svelte';
 
 	let { data } = $props();
 
+	/** Thank-yous shown before "Show all". */
+	const FEW = 5;
+
+	// Both start over on another member's profile, and only there: a refresh of
+	// this one gives the same id, which leaves them as they are.
+	const profileId = $derived(data.profile.id);
+	let thanking = $derived.by(() => {
+		void profileId;
+		return false;
+	});
+	let showAll = $derived.by(() => {
+		void profileId;
+		return false;
+	});
+
 	const p = $derived(data.profile);
+	const shownThanks = $derived(showAll ? data.thanks : data.thanks.slice(0, FEW));
 	const facts = $derived(
 		[
 			p.location,
@@ -62,6 +80,11 @@
 			<p class="text-[14.5px] leading-normal text-stone-700">{facts.join(' · ')}</p>
 		{/if}
 	</div>
+	{#if data.giving}
+		<button type="button" class="btn-secondary min-h-11 bg-white" onclick={() => (thanking = true)}
+			>Say thanks</button
+		>
+	{/if}
 </header>
 
 <div class="grid max-w-[1080px] gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
@@ -166,6 +189,25 @@
 					: `${p.first} hasn’t written anything here yet.`}
 			</p>
 		{/if}
+
+		{#if data.thanks.length > 0}
+			<section class="card p-6" aria-labelledby="thanks">
+				<h2 id="thanks" class="font-serif text-xl font-medium">Thanks</h2>
+				<p class="mt-1 mb-4 text-[14.5px] text-stone-600">
+					What members thanked {data.isSelf ? 'you' : p.first} for. Everyone in EcoHubs can see these.
+				</p>
+				<ul class="flex flex-col gap-3">
+					{#each shownThanks as t (t.id)}
+						<li><ThanksCard thanks={t} now={new Date(data.now)} canHide={data.canHideThanks} /></li>
+					{/each}
+				</ul>
+				{#if !showAll && data.thanks.length > FEW}
+					<button type="button" class="btn-secondary mt-4 min-h-11" onclick={() => (showAll = true)}
+						>Show all {data.thanks.length}</button
+					>
+				{/if}
+			</section>
+		{/if}
 	</div>
 
 	<div class="order-first flex flex-col gap-4 self-start lg:sticky lg:top-6 lg:order-none">
@@ -176,36 +218,43 @@
 			selfNote={data.isSelf && data.contactMode ? MODE_TEXT[data.contactMode] : null}
 		/>
 
-		{#if data.points}
-			<section
-				aria-label="In EcoHubs"
-				class="rounded-2xl border border-stone-200/80 bg-ecohubs-ivory px-6 py-5"
-			>
-				<p class="kicker">In EcoHubs</p>
-				<dl class="mt-3.5 flex flex-wrap gap-x-7 gap-y-2.5">
-					<div>
-						<dt class="text-[12.5px] text-stone-600">Level</dt>
-						<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
-							{data.points.level}
-						</dd>
-					</div>
-					<div>
-						<dt class="text-[12.5px] text-stone-600">XP</dt>
-						<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
-							{data.points.xp.toLocaleString('en-US')}
-						</dd>
-					</div>
-					<div>
-						<dt class="text-[12.5px] text-stone-600">ECO</dt>
-						<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
-							{data.points.eco.toLocaleString('en-US')}
-						</dd>
-					</div>
-				</dl>
-				<p class="mt-3 text-[13px] leading-normal text-stone-600">
-					Earned through tasks, the Wayfinder videos and rewards from stewards.
-				</p>
-			</section>
-		{/if}
+		<section
+			aria-label="In EcoHubs"
+			class="rounded-2xl border border-stone-200/80 bg-ecohubs-ivory px-6 py-5"
+		>
+			<p class="kicker">In EcoHubs</p>
+			<dl class="mt-3.5 flex flex-wrap gap-x-7 gap-y-2.5">
+				<div>
+					<dt class="text-[12.5px] text-stone-600">Level</dt>
+					<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
+						{data.points.level}
+					</dd>
+				</div>
+				<div>
+					<dt class="text-[12.5px] text-stone-600">XP</dt>
+					<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
+						{data.points.xp.toLocaleString('en-US')}
+					</dd>
+				</div>
+				<div>
+					<dt class="text-[12.5px] text-stone-600">ECO</dt>
+					<dd class="mt-0.5 font-serif text-[24px] leading-tight font-medium tabular-nums">
+						{data.points.eco.toLocaleString('en-US')}
+					</dd>
+				</div>
+			</dl>
+			<p class="mt-3 text-[13px] leading-normal text-stone-600">
+				Earned through tasks, the Wayfinder videos and rewards from stewards. Members can also give
+				each other ECO.
+			</p>
+		</section>
 	</div>
 </div>
+
+{#if thanking && data.giving}
+	<ThanksForm
+		to={{ id: p.id, name: p.name }}
+		giving={data.giving}
+		onclose={() => (thanking = false)}
+	/>
+{/if}

@@ -11,8 +11,8 @@ import { onboardingLogger } from '$lib/server/logger';
  * the first watch wins, so re-watching never moves the timestamp.
  *
  * Responds with `reward` only when ECO and XP were actually paid *by this
- * request*, which is what the client turns into a toast. A re-watch, a member
- * who has not connected Offcoin, or a payout that failed all come back with
+ * request*, which is what the client turns into a toast. A re-watch, a video
+ * with no reward, or a payout that failed all come back with
  * `reward: null` — the watch itself still stands either way, because losing
  * someone's progress over a payment problem would be the worse failure.
  */
@@ -35,10 +35,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	);
 
 	// The watch is already committed above, so a payout that blows up must not
-	// take the request down with it — `rewardVideoWatch` handles Offcoin failures
-	// itself, but a database error underneath it would otherwise turn a saved
-	// watch into a 500 and leave the member looking at an untouched progress bar.
-	// The reward is not lost: the claim stays untaken and the next sweep pays it.
+	// take the request down with it: a database error would otherwise turn a
+	// saved watch into a 500 and leave the member looking at an untouched
+	// progress bar. The reward is not lost: its transaction rolled back, so the
+	// claim stays untaken and the admin backfill pays it.
 	let outcome: RewardOutcome;
 	try {
 		outcome = await rewardVideoWatch(locals.user.id, videoId);

@@ -16,22 +16,12 @@
 		withoutServerVerified
 	} from '$lib/onboarding/stepManager';
 	import type { Step, SubStep, OnboardingProgress } from '$lib/onboarding/stepManager';
-	import OnboardingAppFrame from './OnboardingAppFrame.svelte';
 	import OnboardingComplete from './OnboardingComplete.svelte';
 	import OnboardingManifesto from './OnboardingManifesto.svelte';
 	import OnboardingProfileFields from './OnboardingProfileFields.svelte';
-	import PuckstackIllustration from './onboarding-illustrations/PuckstackIllustration.svelte';
 	import DiscordIllustration from './onboarding-illustrations/DiscordIllustration.svelte';
-	import PuckstackSignup from '$lib/apps/puckstack-signup/PuckstackSignup.svelte';
 	import StandaloneFrame from './StandaloneFrame.svelte';
 	import { auth } from '$lib/auth.svelte';
-	import type { Component } from 'svelte';
-
-	// The few components a wizard step can open in a dialog. The old app
-	// registry is gone, so the wizard keeps its own short list.
-	const STEP_APPS: Record<string, { component: Component; title: string }> = {
-		'puckstack-signup': { component: PuckstackSignup, title: 'Join EcoHubs on Puckstack' }
-	};
 
 	// What the page says about each step. The step tree (ids, order, what
 	// counts as done) stays in stepManager; this is only the wording, kept
@@ -54,13 +44,6 @@
 			intro:
 				'We filled in what we could from your application. Change what you like, or skip it and finish later on your profile page.'
 		},
-		puckstack: {
-			listTitle: 'Puckstack account',
-			note: 'For tasks, for now',
-			title: 'Make a Puckstack account',
-			intro:
-				"Our task board runs on Puckstack for now. It's where you pick up work and earn XP and ECO. The board will move into ecohubsOS later, and your points will come with it."
-		},
 		discord: {
 			listTitle: 'Discord',
 			note: 'Connect and say hello',
@@ -71,11 +54,6 @@
 	};
 
 	const SUBSTEP_COPY: Record<string, { title: string; note: string; action: string }> = {
-		'puckstack-signup': {
-			title: 'Make your Puckstack account',
-			note: 'You sign in to Puckstack with Google or GitHub, so there is no new password.',
-			action: 'Make my account'
-		},
 		'discord-connect': {
 			title: 'Connect your Discord account',
 			note: 'Opens Discord to confirm, then brings you back here.',
@@ -87,10 +65,6 @@
 			action: 'Mark as done'
 		}
 	};
-
-	function getAppDef(appId: string): { component: Component; title: string } | null {
-		return STEP_APPS[appId] ?? null;
-	}
 
 	let {
 		serverProgress = {},
@@ -109,7 +83,6 @@
 	// State
 	let steps = $state<Step[]>(createDefaultSteps());
 	let currentStepIndex = $state(0);
-	let activeApp = $state<{ component: Component; title: string } | null>(null);
 	let showCompletion = $state(false);
 	// Shown on the Discord step after a failed or cancelled connect.
 	let discordNotice = $state<string | null>(null);
@@ -173,15 +146,9 @@
 	}
 
 	async function handleSubAction(stepId: string, sub: SubStep) {
-		const btn = getActionButton(sub);
 		const result = await performAction(sub);
 
-		if (result === 'app' && btn?.appId) {
-			const appDef = getAppDef(btn.appId);
-			if (appDef) {
-				activeApp = appDef;
-			}
-		} else if (result === 'discord') {
+		if (result === 'discord') {
 			// Redirect to Discord OAuth with returnTo=/onboarding
 			window.location.href = '/api/discord/auth?returnTo=/onboarding';
 		} else if (result === 'done') {
@@ -214,13 +181,8 @@
 		// localStorage and queued the server sync. Calling
 		// refreshFromLocalStorage() here would re-trigger its auto-advance
 		// branch, which combined with goNext's own currentStepIndex++ would
-		// skip past intermediate already-completed steps (e.g. landing on
-		// Discord after profile when Puckstack is already complete).
+		// skip past a step.
 		steps = markSubStepCompleted(steps, 'profile', 'profile-setup');
-	}
-
-	function closeApp() {
-		activeApp = null;
 	}
 
 	function refreshFromLocalStorage() {
@@ -297,20 +259,6 @@
 				window.history.replaceState({}, '', window.location.pathname);
 			}
 		}
-
-		// 6. Listen for step completion events from apps
-		const handleStepCompleted = () => {
-			refreshFromLocalStorage();
-			// Auto-close the app frame after a brief delay
-			setTimeout(() => {
-				activeApp = null;
-			}, 800);
-		};
-		window.addEventListener('onboarding-step-completed', handleStepCompleted);
-
-		return () => {
-			window.removeEventListener('onboarding-step-completed', handleStepCompleted);
-		};
 	});
 
 	let isLastStep = $derived(currentStepIndex === steps.length - 1);
@@ -339,15 +287,15 @@
 			Welcome to EcoHubs, <span class="story">{firstName}</span>.
 		</h1>
 		<p class="mt-3 max-w-[640px] text-base leading-relaxed text-stone-600 sm:text-[17px]">
-			Your application was accepted. Four short steps and you're a member. You can stop and come
+			Your application was accepted. Three short steps and you're a member. You can stop and come
 			back; we keep your place.
 		</p>
 
 		<div class="mt-8 flex flex-col gap-6 sm:mt-9 lg:flex-row lg:items-start lg:gap-8">
-			<!-- Step indicator: four across on phones and tablets, a list beside
+			<!-- Step indicator: three across on phones and tablets, a list beside
 			     the card on wide screens. Steps up to the first unfinished one can
 			     be revisited. -->
-			<ol class="grid grid-cols-4 gap-1 lg:flex lg:w-[270px] lg:shrink-0 lg:flex-col">
+			<ol class="grid grid-cols-3 gap-1 lg:flex lg:w-[270px] lg:shrink-0 lg:flex-col">
 				{#each steps as step, i (step.id)}
 					{@const isCurrent = i === currentStepIndex && !showCompletion}
 					{@const done = step.completed}
@@ -514,9 +462,7 @@
 									</p>
 								{/if}
 
-								{#if currentStep.id === 'puckstack'}
-									<div class="mt-6"><PuckstackIllustration /></div>
-								{:else if currentStep.id === 'discord'}
+								{#if currentStep.id === 'discord'}
 									<div class="mt-6"><DiscordIllustration /></div>
 								{/if}
 							</div>
@@ -595,8 +541,3 @@
 		</div>
 	</div>
 </StandaloneFrame>
-
-<!-- Puckstack sign-up opens in a dialog over the wizard. -->
-{#if activeApp}
-	<OnboardingAppFrame component={activeApp.component} title={activeApp.title} onClose={closeApp} />
-{/if}

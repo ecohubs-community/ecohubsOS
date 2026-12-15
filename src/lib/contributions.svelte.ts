@@ -3,8 +3,7 @@
 // Holds: per-user completion state for static items (persisted via
 // /api/contributions/progress), the live Puckstack counts (via the
 // /api/puckstack/contributions proxy), and the active-unvoted proposal
-// count (reusing the existing voting list endpoint). Mirrors the shape of
-// offcoin.svelte.ts.
+// count (reusing the existing voting list endpoint).
 
 interface ContributionCounts {
 	unreadNotifications: number;

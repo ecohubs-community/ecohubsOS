@@ -92,7 +92,9 @@ describe('participation sources', () => {
 				'puckstack_activity',
 				'proposal',
 				'steward_logged',
-				'vote'
+				'task',
+				'vote',
+				'xp'
 			].sort()
 		);
 	});

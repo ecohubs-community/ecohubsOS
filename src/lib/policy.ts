@@ -110,7 +110,14 @@ export type Capability =
 	| 'rewards.grant'
 	| 'onboarding.manage'
 	| 'membership.exit'
-	| 'admin.apps';
+	| 'admin.apps'
+	| 'task.view'
+	| 'task.take'
+	| 'task.create'
+	| 'task.review'
+	| 'task.manage'
+	| 'eco.spend'
+	| 'thanks.hide';
 
 export interface CapabilitySpec {
 	/**
@@ -187,7 +194,22 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
 		statuses: ['active']
 	},
 	'membership.exit': { label: 'Exiting members', minRole: 'steward', statuses: ['active'] },
-	'admin.apps': { label: 'Admin apps', minRole: 'admin', statuses: ['active'] }
+	'admin.apps': { label: 'Admin apps', minRole: 'admin', statuses: ['active'] },
+
+	// The task board. Trial members see and take tasks from day one: finishing
+	// one is how they earn Level 1 and become a Member. Level rules on top of
+	// these (who may review, take over, post steps) live in
+	// `$lib/tasks/actions.ts`, never in `can()`.
+	'task.view': { label: 'The task board', minRole: 'trial', statuses: ['active'] },
+	'task.take': { label: 'Taking tasks', minRole: 'trial', statuses: ['active'] },
+	'task.create': { label: 'Posting tasks', minRole: 'member', statuses: ['active'] },
+	'task.review': { label: 'Checking finished tasks', minRole: 'member', statuses: ['active'] },
+	'task.manage': { label: 'Managing tasks', minRole: 'steward', statuses: ['active'] },
+
+	// Giving ECO you have: boosting a task and thanking someone. It only moves
+	// ECO and never touches XP, so trial members can do it too.
+	'eco.spend': { label: 'Giving ECO', minRole: 'trial', statuses: ['active'] },
+	'thanks.hide': { label: 'Hiding a thank-you', minRole: 'steward', statuses: ['active'] }
 };
 
 // ---------------------------------------------------------------------------
@@ -226,11 +248,61 @@ export const PROPOSAL_TYPE_CAPABILITY: Record<ProposalType, Capability> = {
  */
 export const POLICY = {
 	levels: {
-		/** trial → member. Applied automatically on the Offcoin level-up webhook. */
+		/** trial → member. Applied automatically when ledger XP reaches this level. */
 		memberFromLevel: 1,
 		/** Eligibility to *request* steward. Never automatic — request + approval. */
 		stewardMinLevel: 3,
-		adminMinLevel: 3
+		adminMinLevel: 3,
+		/** Tasks marked "Some experience". */
+		someExperience: 1,
+		/** Tasks marked "Experienced Member". */
+		experienced: 2,
+		/** Checking someone's work, unless Steward or Admin. */
+		review: 2,
+		/** Posting a task with steps, unless Steward or Admin. */
+		steps: 2,
+		/** Offering to take over someone's late task. */
+		takeover: 1
+	},
+
+	/** The task board. Times in days or hours, shares as fractions of the base ECO. */
+	tasks: {
+		/** Time to finish after taking, after a hand-over, and after changes are asked for. */
+		daysToFinish: 7,
+		/** What "Keep it for 3 more days" gives. */
+		keepDays: 3,
+		/** How long the assignee has to answer a takeover request. */
+		takeoverAnswerHours: 24,
+		/** How long an overdue task stays with its assignee before going back to the list. */
+		releaseGraceHours: 48,
+		/** Extra share of the base ECO for a first proof sent in on time. */
+		onTimeBonus: 0.25,
+		/** Share of the base ECO a late task loses, and a late give-back costs. */
+		latePenalty: 0.1,
+		/** A task with steps pays this share of its steps' base ECO once all are done. */
+		groupBonus: 0.1,
+		/** Tasks one person may hold at once (taken, overdue, needs changes). */
+		maxInProgress: 3,
+		minSteps: 2,
+		maxSteps: 15,
+		/** A proof waiting longer than this is an urgent to-do. */
+		reviewUrgentDays: 3
+	},
+
+	/** ECO members put on a task for whoever finishes it. */
+	boosts: {
+		amounts: [25, 50, 100] as readonly number[]
+	},
+
+	/** Public thank-yous between members. */
+	thanks: {
+		amounts: [0, 10, 25, 50] as readonly number[],
+		noteMax: 280,
+		/** ECO one person may give as thanks in any 24 hours. */
+		maxEcoPerDay: 100,
+		/** Home shows the latest few of the last days; profiles keep them all. */
+		homeDays: 14,
+		homeCount: 5
 	},
 
 	/**
@@ -271,7 +343,7 @@ export const POLICY = {
 		maxXpPerActorPerDay: 500,
 		maxEcoPerGrant: 500,
 		allowSelfGrant: false,
-		/** Offcoin has no `subtractXp` at all; ECO deductions are policy-blocked too. */
+		/** XP is never taken away, and ECO deductions are policy-blocked too. */
 		allowNegative: false
 	},
 
@@ -331,6 +403,14 @@ export function xpFromEco(eco: number): number {
 	return Math.max(0, Math.round(eco * POLICY.grants.ecoToXpRatio));
 }
 
+const LEVEL_NAMES = ['Newcomer', 'Contributor', 'Experienced', 'Established'] as const;
+
+/** What a level is called: 0 Newcomer … 4 and up Long-standing. */
+export function levelName(level: number): string {
+	if (!Number.isFinite(level) || level < 0) return LEVEL_NAMES[0];
+	return LEVEL_NAMES[Math.floor(level)] ?? 'Long-standing';
+}
+
 // ---------------------------------------------------------------------------
 // Resolution
 // ---------------------------------------------------------------------------
@@ -340,8 +420,7 @@ export interface MemberContext {
 	groups: readonly string[];
 	status: MembershipStatus;
 	/**
-	 * Offcoin level. Must be the snapshot-backed value, never a live read at
-	 * gate time — an Offcoin outage must not silently demote the community.
+	 * Level from the member's ledger XP (`user.xp`), read with the user row.
 	 */
 	level: number;
 }
@@ -366,7 +445,7 @@ export interface CapabilityDenied {
 	requiredRole: Role;
 	currentRole: Role;
 	/**
-	 * Offcoin level at which this unlocks by itself, or null when it needs a
+	 * Level at which this unlocks by itself, or null when it needs a
 	 * human decision. Only Member is level-driven.
 	 */
 	unlockAtLevel: number | null;
@@ -381,7 +460,7 @@ export interface CapabilityDenied {
 export type CapabilityResult = CapabilityGranted | CapabilityDenied;
 
 /**
- * The Offcoin level that grants `role` automatically, or null when the role is
+ * The level that grants `role` automatically, or null when the role is
  * only reachable through a human decision.
  *
  * Only Member is level-driven. `stewardMinLevel` merely makes someone eligible
@@ -412,7 +491,7 @@ function denialMessage(
 
 	// needs_role
 	if (unlockAtLevel !== null) {
-		return `${label} unlocks when you reach Offcoin Level ${unlockAtLevel}. You're at Level ${ctx.level}.`;
+		return `${label} unlocks when you reach Level ${unlockAtLevel}. You're at Level ${ctx.level}.`;
 	}
 
 	if (spec.minRole === 'steward') {

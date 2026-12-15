@@ -3,7 +3,8 @@ import type { RequestHandler } from './$types';
 import { requireCapability } from '$lib/server/membership';
 import { db } from '$lib/server/db';
 import { user as userTable } from '$lib/server/db/schema';
-import { isNotNull } from 'drizzle-orm';
+import { ne } from 'drizzle-orm';
+import { getLevel } from '$lib/utils/balances.utils';
 import { POLICY, parseGroupsJson, resolveRole } from '$lib/policy';
 import { grantReward, listRecentGrants, maxEcoPerGrant, xpGrantedToday } from '$lib/server/rewards';
 
@@ -13,21 +14,21 @@ export const GET: RequestHandler = async ({ locals }) => {
 	requireCapability('rewards.grant', locals);
 
 	const [users, recent, usedToday] = await Promise.all([
-		db.select().from(userTable).where(isNotNull(userTable.puckstackUserId)),
+		db.select().from(userTable).where(ne(userTable.membershipStatus, 'exited')),
 		listRecentGrants(),
 		xpGrantedToday(locals.user.id)
 	]);
 
-	// Only people who can actually receive: connected to Offcoin, still here,
-	// and not the caller — self-grants are refused server-side anyway, but
-	// offering the option would be a worse way to find that out.
+	// Everyone still here except the caller — self-grants are refused
+	// server-side anyway, but offering the option would be a worse way to find
+	// that out.
 	const recipients = users
-		.filter((u) => u.membershipStatus !== 'exited' && u.id !== locals.user.id)
+		.filter((u) => u.id !== locals.user.id)
 		.map((u) => ({
 			id: u.id,
 			name: u.displayName?.trim() || u.name,
 			role: resolveRole(parseGroupsJson(u.groups)),
-			level: u.offcoinLevel ?? 0
+			level: getLevel(u.xp)
 		}))
 		.sort((a, b) => a.name.localeCompare(b.name));
 

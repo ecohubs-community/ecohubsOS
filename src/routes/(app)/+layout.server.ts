@@ -5,6 +5,7 @@ import { authLogger } from '$lib/server/logger';
 import { getOnboardingProgress } from '$lib/server/onboarding';
 import { getMemberContext, currentRole } from '$lib/server/membership';
 import { MAIN_NAV, TOOLS_NAV, ORG_NAV, ADMIN_NAV, visible } from '$lib/nav';
+import { toBalances } from '$lib/utils/balances.utils';
 
 /**
  * Safely parse JSON with fallback to default value
@@ -74,8 +75,11 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 			meetingSchedulingUrl: locals.user.meetingSchedulingUrl,
 			introWatchedAt: locals.user.introWatchedAt?.toISOString() ?? null,
 			membershipStatus: locals.user.membershipStatus ?? 'active',
-			offcoinLevel: locals.user.offcoinLevel ?? null
+			level: ctx.level
 		},
+		// The header and Home read these. Rerun on `invalidateAll()`, which the
+		// Wayfinder store calls after a paid video so the header moves at once.
+		balances: toBalances(locals.user),
 		onboardingProgress,
 		role,
 		nav,

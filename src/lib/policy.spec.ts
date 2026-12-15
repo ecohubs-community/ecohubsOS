@@ -81,9 +81,7 @@ describe('voting rights', () => {
 		const result = can('proposal.vote', trial());
 		expect(result.allowed).toBe(false);
 		if (result.allowed) return;
-		expect(result.message).toBe(
-			"Voting unlocks when you reach Offcoin Level 1. You're at Level 0."
-		);
+		expect(result.message).toBe("Voting unlocks when you reach Level 1. You're at Level 0.");
 	});
 
 	it('lets members, stewards and admins vote', () => {
@@ -407,5 +405,45 @@ describe('exhaustive role × status matrix', () => {
 				false
 			);
 		}
+	});
+});
+
+describe('levelName', () => {
+	it('names every level', async () => {
+		const { levelName } = await import('./policy');
+		expect([0, 1, 2, 3, 4, 9].map(levelName)).toEqual([
+			'Newcomer',
+			'Contributor',
+			'Experienced',
+			'Established',
+			'Long-standing',
+			'Long-standing'
+		]);
+		expect(levelName(-1)).toBe('Newcomer');
+	});
+});
+
+describe('task capabilities', () => {
+	it('lets trial members see and take tasks, members post and check, stewards manage', () => {
+		expect(allowed('task.view', trial())).toBe(true);
+		expect(allowed('task.take', trial())).toBe(true);
+		expect(allowed('task.create', trial())).toBe(false);
+		expect(allowed('task.create', member())).toBe(true);
+		expect(allowed('task.review', member())).toBe(true);
+		expect(allowed('task.manage', member())).toBe(false);
+		expect(allowed('task.manage', steward())).toBe(true);
+		expect(allowed('task.take', member({ status: 'standby' }))).toBe(false);
+	});
+});
+
+describe('giving ECO', () => {
+	it('is open to every active member, trial included, and hiding to stewards', () => {
+		for (const ctx of [trial(), member(), steward(), admin()])
+			expect(allowed('eco.spend', ctx)).toBe(true);
+		expect(allowed('eco.spend', member({ status: 'standby' }))).toBe(false);
+		expect(allowed('eco.spend', member({ status: 'exited' }))).toBe(false);
+		expect(allowed('thanks.hide', member())).toBe(false);
+		expect(allowed('thanks.hide', steward())).toBe(true);
+		expect(allowed('thanks.hide', steward({ status: 'standby' }))).toBe(false);
 	});
 });
