@@ -15,7 +15,7 @@
 import { db } from '$lib/server/db';
 import { rewardGrants, user as userTable } from '$lib/server/db/schema';
 import { and, desc, eq, gte, sum } from 'drizzle-orm';
-import { POLICY } from '$lib/policy';
+import { POLICY, xpFromEco } from '$lib/policy';
 import {
 	creditTx,
 	levelChange,
@@ -30,14 +30,12 @@ import { apiLogger } from '$lib/server/logger';
 const DAY_MS = 86_400_000;
 
 /**
- * XP earned for a given ECO amount.
- *
- * The same ratio as task rewards, so the same contribution is worth the same
- * wherever it is recognised. Rounds half-up and clamps at zero.
+ * XP earned for a given ECO amount: the same ratio as task rewards, so the same
+ * contribution is worth the same wherever it is recognised. Lives in the
+ * isomorphic policy module so the task sizes table can use it too; re-exported
+ * here for existing callers.
  */
-export function xpFromEco(eco: number): number {
-	return Math.max(0, Math.round(eco * POLICY.grants.ecoToXpRatio));
-}
+export { xpFromEco };
 
 /** The largest ECO a single grant may carry, given both caps. */
 export function maxEcoPerGrant(): number {

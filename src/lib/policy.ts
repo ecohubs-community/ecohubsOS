@@ -319,6 +319,18 @@ export const POLICY = {
 	capabilities: CAPABILITIES
 } as const;
 
+/**
+ * XP earned for a given ECO amount, at `POLICY.grants.ecoToXpRatio`.
+ *
+ * Shared by grants, videos and task sizes, so the same contribution is worth
+ * the same wherever it is recognised. Rounds
+ * half-up, matching what Puckstack actually awarded (475 ECO → 713 XP), and
+ * clamps at zero.
+ */
+export function xpFromEco(eco: number): number {
+	return Math.max(0, Math.round(eco * POLICY.grants.ecoToXpRatio));
+}
+
 // ---------------------------------------------------------------------------
 // Resolution
 // ---------------------------------------------------------------------------

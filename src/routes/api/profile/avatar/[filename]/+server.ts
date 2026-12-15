@@ -1,44 +1,47 @@
 import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { readFile } from 'fs/promises';
-import { join } from 'path';
-import { existsSync } from 'fs';
+import * as storage from '$lib/server/storage';
+import { AVATAR_FILENAME, avatarKey } from '$lib/server/avatars';
+import { apiLogger } from '$lib/server/logger';
 
-const AVATAR_DIR = join(process.cwd(), 'data', 'avatars');
+const log = apiLogger.child({ route: 'profile/avatar/[filename]' });
 
-const MIME_TYPES: Record<string, string> = {
-	'.webp': 'image/webp',
-	'.png': 'image/png',
-	'.jpg': 'image/jpeg',
-	'.jpeg': 'image/jpeg'
-};
+/** Only these are passed through; anything else is served as opaque bytes. */
+const IMAGE_TYPES = new Set(['image/webp', 'image/jpeg', 'image/png']);
 
 export const GET: RequestHandler = async ({ params }) => {
 	const { filename } = params;
 
-	// Validate filename format (hex + extension, no path traversal)
-	if (!/^[a-f0-9]{16}\.(webp|png|jpg|jpeg)$/.test(filename)) {
+	// Hex name + extension: no path traversal, no keys outside avatars/.
+	if (!AVATAR_FILENAME.test(filename)) {
 		error(400, 'Invalid filename');
 	}
 
-	const filePath = join(AVATAR_DIR, filename);
+	let object: Awaited<ReturnType<typeof storage.get>>;
+	try {
+		object = await storage.get(avatarKey(filename));
+	} catch (err) {
+		log.error({ err, filename }, 'Failed to read avatar');
+		error(500, 'Failed to read avatar');
+	}
 
-	if (!existsSync(filePath)) {
+	if (!object) {
 		error(404, 'Avatar not found');
 	}
 
-	try {
-		const buffer = await readFile(filePath);
-		const ext = '.' + filename.split('.').pop();
-		const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
-
-		return new Response(buffer, {
-			headers: {
-				'Content-Type': contentType,
-				'Cache-Control': 'public, max-age=86400, immutable'
-			}
-		});
-	} catch {
-		error(500, 'Failed to read avatar');
+	const headers: Record<string, string> = {
+		'Content-Type':
+			object.contentType && IMAGE_TYPES.has(object.contentType)
+				? object.contentType
+				: 'application/octet-stream',
+		'X-Content-Type-Options': 'nosniff',
+		// Avatar URLs are public already (the public members API lists them),
+		// and every upload gets a new name, so the bytes behind one never change.
+		'Cache-Control': 'public, max-age=86400, immutable'
+	};
+	if (object.contentLength !== null) {
+		headers['Content-Length'] = String(object.contentLength);
 	}
+
+	return new Response(object.body, { headers });
 };

@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import Icon from '@iconify/svelte';
 	import { auth } from '$lib/auth.svelte';
+	import { blobToDataUrl, scaleImage, uploadName } from '$lib/utils/scale-image';
 
 	// The wizard owns the Next/Back buttons. This component just renders
 	// the form fields; the wizard calls `save()` (exported below) on Next
@@ -61,52 +62,12 @@
 		}
 		error = null;
 		try {
-			const scaled = await scaleImage(file, 1024);
-			avatarPreview = scaled.dataUrl;
-			avatarBlob = scaled.blob;
+			const blob = await scaleImage(file, 1024);
+			avatarPreview = await blobToDataUrl(blob);
+			avatarBlob = blob;
 		} catch {
 			error = 'Failed to process image';
 		}
-	}
-
-	function scaleImage(file: File, maxSize: number): Promise<{ dataUrl: string; blob: Blob }> {
-		return new Promise((resolve, reject) => {
-			const img = new Image();
-			const objectUrl = URL.createObjectURL(file);
-			img.onload = () => {
-				URL.revokeObjectURL(objectUrl);
-				let { width, height } = img;
-				if (width > maxSize || height > maxSize) {
-					if (width > height) {
-						height = Math.round((height / width) * maxSize);
-						width = maxSize;
-					} else {
-						width = Math.round((width / height) * maxSize);
-						height = maxSize;
-					}
-				}
-				const canvas = document.createElement('canvas');
-				canvas.width = width;
-				canvas.height = height;
-				const ctx = canvas.getContext('2d');
-				if (!ctx) return reject(new Error('Canvas not supported'));
-				ctx.drawImage(img, 0, 0, width, height);
-				const dataUrl = canvas.toDataURL('image/webp', 0.85);
-				canvas.toBlob(
-					(blob) => {
-						if (!blob) return reject(new Error('Failed to create blob'));
-						resolve({ dataUrl, blob });
-					},
-					'image/webp',
-					0.85
-				);
-			};
-			img.onerror = () => {
-				URL.revokeObjectURL(objectUrl);
-				reject(new Error('Failed to load image'));
-			};
-			img.src = objectUrl;
-		});
 	}
 
 	/**
@@ -126,7 +87,7 @@
 			if (avatarBlob) {
 				isUploadingAvatar = true;
 				const formData = new FormData();
-				formData.append('avatar', avatarBlob, 'avatar.webp');
+				formData.append('avatar', avatarBlob, uploadName(avatarBlob));
 				const avatarRes = await fetch('/api/profile/avatar', {
 					method: 'POST',
 					body: formData
