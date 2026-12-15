@@ -23,7 +23,7 @@
 	</h2>
 	<p class="mt-2.5 max-w-[560px] text-[15.5px] leading-relaxed text-stone-600">
 		Home lists whatever is waiting on you, starting with short videos from the Wayfinder that show
-		you around.
+		you around. Work you can pick up is under Tasks, where you earn ECO and XP for what you finish.
 	</p>
 	<div class="mt-7 flex flex-wrap gap-3">
 		<button
