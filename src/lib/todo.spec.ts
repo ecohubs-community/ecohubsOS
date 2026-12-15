@@ -191,3 +191,75 @@ describe('contactTodos', () => {
 		expect(contactTodos([req], null, day)).toEqual([]);
 	});
 });
+
+describe('taskTodos', () => {
+	const now = new Date('2026-12-16T15:00:00Z');
+	const DAYMS = 86_400_000;
+
+	it('makes work waiting four days an urgent check', async () => {
+		const { taskTodos } = await import('./todo');
+		const [t] = taskTodos(
+			[
+				{
+					kind: 'task_review',
+					taskId: 't1',
+					title: 'Translate the glossary',
+					other: 'Jonas',
+					at: new Date(now.getTime() - 4 * DAYMS).toISOString()
+				}
+			],
+			now
+		);
+		expect(t).toMatchObject({ title: 'Check what Jonas did', urgent: true, href: '/tasks/t1' });
+	});
+
+	it('is not urgent after two days', async () => {
+		const { taskTodos } = await import('./todo');
+		const [t] = taskTodos(
+			[
+				{
+					kind: 'task_review',
+					taskId: 't1',
+					title: 'x',
+					other: 'Jonas',
+					at: new Date(now.getTime() - 2 * DAYMS).toISOString()
+				}
+			],
+			now
+		);
+		expect(t.urgent).toBe(false);
+	});
+
+	it('marks a takeover request urgent with its deadline', async () => {
+		const { taskTodos } = await import('./todo');
+		const [t] = taskTodos(
+			[
+				{
+					kind: 'task_takeover',
+					taskId: 't2',
+					title: 'x',
+					other: 'Lea',
+					at: new Date(now.getTime() + 20 * 3_600_000).toISOString()
+				}
+			],
+			now
+		);
+		expect(t).toMatchObject({
+			title: 'Lea asked to take over',
+			urgent: true,
+			kicker: 'Task · answer by tomorrow, 11 am'
+		});
+	});
+
+	it('marks your overdue task urgent and changes asked for not', async () => {
+		const { taskTodos } = await import('./todo');
+		const items = taskTodos(
+			[
+				{ kind: 'task_overdue', taskId: 'a', title: 'x', other: null, at: null },
+				{ kind: 'task_changes', taskId: 'b', title: 'y', other: null, at: null }
+			],
+			now
+		);
+		expect(items.map((i) => i.urgent)).toEqual([true, false]);
+	});
+});

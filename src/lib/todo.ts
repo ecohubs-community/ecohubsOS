@@ -7,6 +7,9 @@
  * the underlying record says it is done, whoever did it.
  */
 
+import { POLICY } from '$lib/policy';
+import { when as whenText } from '$lib/tasks/words';
+
 export type TodoKind =
 	| 'vote'
 	| 'application'
@@ -14,7 +17,11 @@ export type TodoKind =
 	| 'profile'
 	| 'onboarding'
 	| 'email'
-	| 'contact';
+	| 'contact'
+	| 'task_review'
+	| 'task_changes'
+	| 'task_takeover'
+	| 'task_overdue';
 
 export interface Todo {
 	id: string;
@@ -179,6 +186,85 @@ export function contactTodos(
 		urgent: true,
 		contact: { requestId: r.id, note: r.note, requester: r.requester }
 	}));
+}
+
+// ---------------------------------------------------------------------------
+// Tasks
+// ---------------------------------------------------------------------------
+
+export interface TaskTodoSummary {
+	kind: 'task_review' | 'task_changes' | 'task_takeover' | 'task_overdue';
+	taskId: string;
+	title: string;
+	/** Who did it (review) or who asked (takeover). */
+	other: string | null;
+	/** When it started waiting (review), or the deadline that matters. */
+	at: string | null;
+}
+
+/**
+ * Task to-dos, from what the server worked out for this member. The sidebar's
+ * Tasks count is the number of these.
+ */
+export function taskTodos(
+	items: TaskTodoSummary[],
+	now: Date = new Date(),
+	when: (iso: string) => string = (iso) => whenText(iso, now)
+): Todo[] {
+	return items.map((t) => {
+		const href = `/tasks/${encodeURIComponent(t.taskId)}`;
+		switch (t.kind) {
+			case 'task_review': {
+				const waited = t.at ? Math.floor((now.getTime() - new Date(t.at).getTime()) / DAY) : 0;
+				const ago = daysAgo(t.at, now);
+				return {
+					id: `task-review:${t.taskId}`,
+					kind: t.kind,
+					kicker: ['Task · waiting for a check', ago ? `sent ${ago}` : null]
+						.filter(Boolean)
+						.join(' · '),
+					title: `Check what ${t.other ?? 'someone'} did`,
+					detail: t.title,
+					action: 'Check it',
+					href,
+					urgent: waited > POLICY.tasks.reviewUrgentDays
+				};
+			}
+			case 'task_changes':
+				return {
+					id: `task-changes:${t.taskId}`,
+					kind: t.kind,
+					kicker: 'Task · needs a few changes',
+					title: t.title,
+					detail: 'Someone asked for a few changes. Send it again when it is ready.',
+					action: 'See the changes',
+					href,
+					urgent: false
+				};
+			case 'task_takeover':
+				return {
+					id: `task-takeover:${t.taskId}`,
+					kind: t.kind,
+					kicker: t.at ? `Task · answer by ${when(t.at)}` : 'Task · answer soon',
+					title: `${t.other ?? 'Someone'} asked to take over`,
+					detail: t.title,
+					action: 'Answer',
+					href,
+					urgent: true
+				};
+			case 'task_overdue':
+				return {
+					id: `task-overdue:${t.taskId}`,
+					kind: t.kind,
+					kicker: 'Task · overdue',
+					title: t.title,
+					detail: 'Send in what you did, or give it back before it goes back to the list.',
+					action: 'Open the task',
+					href,
+					urgent: true
+				};
+		}
+	});
 }
 
 // ---------------------------------------------------------------------------

@@ -39,6 +39,7 @@ describe('scaleImage', () => {
 		expect(out.type).toBe('image/webp');
 		expect(await sizeOf(out)).toEqual({ width: 1024, height: 512 });
 		expect(uploadName(out)).toBe('avatar.webp');
+		expect(uploadName(out, 'proof')).toBe('proof.webp');
 		expect(await serverAccepts(out)).toMatchObject({ ok: true, type: 'webp', width: 1024 });
 	});
 

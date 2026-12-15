@@ -7,11 +7,12 @@
 	}: {
 		initials: string;
 		src?: string | null;
-		size?: 'sm' | 'md' | 'lg';
+		size?: 'xs' | 'sm' | 'md' | 'lg';
 	} = $props();
 
 	const sizeClass = $derived(
 		{
+			xs: 'h-[30px] w-[30px] text-xs',
 			sm: 'h-10 w-10 text-[15px]',
 			md: 'h-[52px] w-[52px] text-[19px]',
 			lg: 'h-[72px] w-[72px] text-[26px] sm:h-[104px] sm:w-[104px] sm:text-4xl'

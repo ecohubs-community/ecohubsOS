@@ -32,6 +32,7 @@ import { zeroBalancesTx } from '$lib/server/ledger';
 import { removeDiscordMemberRole } from '$lib/server/discord';
 import { apiLogger } from '$lib/server/logger';
 import { closeAllForMember } from '$lib/server/contact-requests';
+import { releaseHeldTasksTx } from '$lib/server/tasks/service';
 
 export interface ExitResult {
 	/** The local status change — the only step that must succeed. */
@@ -114,6 +115,9 @@ export async function executeExit(
 	// ledger row's source, so the history stays and a re-application starts at
 	// Level 0. Local and cheap, so it isn't best-effort.
 	db.transaction((tx) => {
+		// Tasks they hold go back to the list first, without penalty, so nothing
+		// is left assigned to someone who can no longer finish it.
+		releaseHeldTasksTx(tx, userId, actorUserId, now);
 		const [event] = tx
 			.insert(membershipEvents)
 			.values({

@@ -5,7 +5,7 @@
 	import { authClient } from '$lib/auth-client';
 	import { os } from '$lib/os.svelte';
 	import type { Balances } from '$lib/utils/balances.utils';
-	import type { Role } from '$lib/policy';
+	import { levelName, type Role } from '$lib/policy';
 	import logo from '$lib/assets/ecohubs-logo.svg';
 
 	let {
@@ -118,7 +118,9 @@
 			>
 				<div class="flex min-w-36 flex-col gap-1.5">
 					<div class="flex justify-between gap-3 font-mono text-[11px] leading-none text-stone-700">
-						<span class="font-medium text-ecohubs-dark">Level {progress.level}</span>
+						<span class="font-medium text-ecohubs-dark"
+							>Level {progress.level} · {levelName(progress.level)}</span
+						>
 						<span>{balances.xp.toLocaleString()} / {progress.nextLevelXp.toLocaleString()} XP</span>
 					</div>
 					<div

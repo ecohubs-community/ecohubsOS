@@ -29,6 +29,7 @@ export const PARTICIPATION_SOURCES = {
 	vote: 'Voted',
 	proposal: 'Authored a proposal',
 	buddy_call: 'Buddy call',
+	task: 'Worked on a task',
 	/**
 	 * Manual entry for activity the OS cannot see — a meeting attended, work done
 	 * outside Puckstack. Declared now because the timers must be able to be

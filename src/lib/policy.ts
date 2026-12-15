@@ -110,7 +110,12 @@ export type Capability =
 	| 'rewards.grant'
 	| 'onboarding.manage'
 	| 'membership.exit'
-	| 'admin.apps';
+	| 'admin.apps'
+	| 'task.view'
+	| 'task.take'
+	| 'task.create'
+	| 'task.review'
+	| 'task.manage';
 
 export interface CapabilitySpec {
 	/**
@@ -187,7 +192,17 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
 		statuses: ['active']
 	},
 	'membership.exit': { label: 'Exiting members', minRole: 'steward', statuses: ['active'] },
-	'admin.apps': { label: 'Admin apps', minRole: 'admin', statuses: ['active'] }
+	'admin.apps': { label: 'Admin apps', minRole: 'admin', statuses: ['active'] },
+
+	// The task board. Trial members see and take tasks from day one: finishing
+	// one is how they earn Level 1 and become a Member. Level rules on top of
+	// these (who may review, take over, post steps) live in
+	// `$lib/tasks/actions.ts`, never in `can()`.
+	'task.view': { label: 'The task board', minRole: 'trial', statuses: ['active'] },
+	'task.take': { label: 'Taking tasks', minRole: 'trial', statuses: ['active'] },
+	'task.create': { label: 'Posting tasks', minRole: 'member', statuses: ['active'] },
+	'task.review': { label: 'Checking finished tasks', minRole: 'member', statuses: ['active'] },
+	'task.manage': { label: 'Managing tasks', minRole: 'steward', statuses: ['active'] }
 };
 
 // ---------------------------------------------------------------------------
@@ -230,7 +245,41 @@ export const POLICY = {
 		memberFromLevel: 1,
 		/** Eligibility to *request* steward. Never automatic — request + approval. */
 		stewardMinLevel: 3,
-		adminMinLevel: 3
+		adminMinLevel: 3,
+		/** Tasks marked "Some experience". */
+		someExperience: 1,
+		/** Tasks marked "Experienced Member". */
+		experienced: 2,
+		/** Checking someone's work, unless Steward or Admin. */
+		review: 2,
+		/** Posting a task with steps, unless Steward or Admin. */
+		steps: 2,
+		/** Offering to take over someone's late task. */
+		takeover: 1
+	},
+
+	/** The task board. Times in days or hours, shares as fractions of the base ECO. */
+	tasks: {
+		/** Time to finish after taking, after a hand-over, and after changes are asked for. */
+		daysToFinish: 7,
+		/** What "Keep it for 3 more days" gives. */
+		keepDays: 3,
+		/** How long the assignee has to answer a takeover request. */
+		takeoverAnswerHours: 24,
+		/** How long an overdue task stays with its assignee before going back to the list. */
+		releaseGraceHours: 48,
+		/** Extra share of the base ECO for a first proof sent in on time. */
+		onTimeBonus: 0.25,
+		/** Share of the base ECO a late task loses, and a late give-back costs. */
+		latePenalty: 0.1,
+		/** A task with steps pays this share of its steps' base ECO once all are done. */
+		groupBonus: 0.1,
+		/** Tasks one person may hold at once (taken, overdue, needs changes). */
+		maxInProgress: 3,
+		minSteps: 2,
+		maxSteps: 15,
+		/** A proof waiting longer than this is an urgent to-do. */
+		reviewUrgentDays: 3
 	},
 
 	/**
@@ -329,6 +378,14 @@ export const POLICY = {
  */
 export function xpFromEco(eco: number): number {
 	return Math.max(0, Math.round(eco * POLICY.grants.ecoToXpRatio));
+}
+
+const LEVEL_NAMES = ['Newcomer', 'Contributor', 'Experienced', 'Established'] as const;
+
+/** What a level is called: 0 Newcomer … 4 and up Long-standing. */
+export function levelName(level: number): string {
+	if (!Number.isFinite(level) || level < 0) return LEVEL_NAMES[0];
+	return LEVEL_NAMES[Math.floor(level)] ?? 'Long-standing';
 }
 
 // ---------------------------------------------------------------------------

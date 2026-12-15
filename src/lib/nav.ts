@@ -37,7 +37,7 @@ export const MAIN_NAV: NavItem[] = [
 	{ id: 'directory', label: 'Members', href: '/members', requires: 'members.view' },
 	{ id: 'applications', label: 'Applications', href: '/applications' },
 	{ id: 'learn', label: 'Learn', href: '/learn' },
-	{ id: 'tasks', label: 'Tasks', href: PUCKSTACK_URL, external: true }
+	{ id: 'tasks', label: 'Tasks', href: '/tasks', requires: 'task.view' }
 ];
 
 /** Tools a member has been given access to on request. */

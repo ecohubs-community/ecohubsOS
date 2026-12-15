@@ -23,6 +23,7 @@
 		votes: 'voting',
 		applications: 'membership-manager',
 		learn: 'wayfinder',
+		tasks: 'tasks',
 		blog: 'blog-manager',
 		onboarding: 'member-onboarding',
 		feedback: 'feedback-admin',
@@ -36,7 +37,7 @@
 
 	// Things that need someone, as against counts that are only information.
 	// These get the dark badge.
-	const URGENT = new Set(['votes', 'applications', 'onboarding']);
+	const URGENT = new Set(['votes', 'applications', 'onboarding', 'tasks']);
 </script>
 
 {#snippet link(item: NavItem)}

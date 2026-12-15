@@ -1,9 +1,9 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { onMount } from 'svelte';
 	import { auth } from '$lib/auth.svelte';
 	import { wayfinder } from '$lib/wayfinder.svelte';
 	import { WAYFINDER_VIDEOS } from '$lib/wayfinder/videos';
-	import { PUCKSTACK_URL } from '$lib/nav';
 	import TodoList from '$lib/components/home/TodoList.svelte';
 	import ContactAnswered from '$lib/components/home/ContactAnswered.svelte';
 	import { formatDay } from '$lib/members';
@@ -12,6 +12,7 @@
 		learnTodo,
 		profileTodo,
 		contactTodos,
+		taskTodos,
 		sortTodos,
 		daysAgo,
 		type ProposalSummary
@@ -50,6 +51,7 @@
 	const todos = $derived(
 		sortTodos([
 			...(canVote ? voteTodos(proposals) : []),
+			...taskTodos(data.taskTodos),
 			...contactTodos(openRequests, data.contactMode, formatDay),
 			...learnTodo(nextVideo),
 			...(auth.user ? profileTodo({ avatar: auth.user.avatar, bio: auth.user.bio }) : [])
@@ -193,9 +195,7 @@
 			</dl>
 			<div class="mt-5 flex flex-col gap-2 border-t border-stone-100 pt-4 text-[14.5px]">
 				<a href="/profile" class="link">Edit your profile</a>
-				<a href={PUCKSTACK_URL} target="_blank" rel="noopener noreferrer" class="link"
-					>Find a task on Puckstack</a
-				>
+				<a href={resolve('/(app)/tasks')} class="link">Find a task</a>
 			</div>
 		</div>
 

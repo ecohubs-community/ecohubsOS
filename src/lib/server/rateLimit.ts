@@ -102,3 +102,24 @@ export const PROPOSAL_VOTE_RATE_LIMIT: RateLimitConfig = {
 	windowMs: 60 * 1000, // 1 minute
 	maxRequests: 30
 };
+
+// Tasks: posting is a Member right; this keeps one account from flooding the
+// board or Discord.
+export const TASK_CREATE_RATE_LIMIT: RateLimitConfig = {
+	name: 'task-create',
+	windowMs: 60 * 60 * 1000,
+	maxRequests: 10
+};
+
+export const TASK_COMMENT_RATE_LIMIT: RateLimitConfig = {
+	name: 'task-comment',
+	windowMs: 60 * 60 * 1000,
+	maxRequests: 30
+};
+
+// Proof photos: one per request, so an assignee cannot fill the bucket.
+export const TASK_IMAGE_RATE_LIMIT: RateLimitConfig = {
+	name: 'task-image',
+	windowMs: 60 * 60 * 1000,
+	maxRequests: 30
+};

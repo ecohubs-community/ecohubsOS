@@ -6,12 +6,22 @@ import { hasCapability } from '$lib/server/membership';
 import { incomingOpenRequests } from '$lib/server/contact-requests';
 import { roleOf } from '$lib/server/directory';
 import { isContactMode, requestExpiresAt, type ContactMode } from '$lib/contact';
-import type { IncomingContactRequest } from '$lib/todo';
+import type { IncomingContactRequest, TaskTodoSummary } from '$lib/todo';
+import { materialiseTaskDeadlines } from '$lib/server/tasks/materialise';
+import { getViewer, taskTodoSources } from '$lib/server/tasks/queries';
 
-/** Home: contact requests waiting on the member, answered inline. */
+/** Task to-dos for Home, after applying any deadline that has passed. */
+function taskTodosFor(locals: App.Locals): TaskTodoSummary[] {
+	if (!locals.user || !hasCapability('task.view', locals)) return [];
+	materialiseTaskDeadlines();
+	return taskTodoSources(getViewer(locals.user.id));
+}
+
+/** Home: contact requests waiting on the member, answered inline, and task to-dos. */
 export const load: PageServerLoad = async ({ locals }) => {
+	const taskTodos = taskTodosFor(locals);
 	if (!locals.user || !hasCapability('members.view', locals)) {
-		return { contactMode: null, contactRequests: [] as IncomingContactRequest[] };
+		return { contactMode: null, contactRequests: [] as IncomingContactRequest[], taskTodos };
 	}
 
 	const me = await db.query.user.findFirst({
@@ -34,5 +44,5 @@ export const load: PageServerLoad = async ({ locals }) => {
 		})
 	);
 
-	return { contactMode, contactRequests };
+	return { contactMode, contactRequests, taskTodos };
 };

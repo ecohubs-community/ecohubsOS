@@ -10,6 +10,7 @@ interface BadgeCounts {
 	'feedback-admin': number;
 	'admin-logs': number;
 	'member-onboarding': number;
+	tasks: number;
 }
 
 function createBadgesStore() {
@@ -19,7 +20,8 @@ function createBadgesStore() {
 		voting: 0,
 		'feedback-admin': 0,
 		'admin-logs': 0,
-		'member-onboarding': 0
+		'member-onboarding': 0,
+		tasks: 0
 	});
 
 	let isLoading = $state(false);
@@ -145,6 +147,15 @@ function createBadgesStore() {
 			console.error('Failed to fetch onboarding board:', err);
 		}
 
+		try {
+			// Task to-dos: work to check, changes asked for, a takeover to answer,
+			// an overdue task. The same items Home lists.
+			const tasksResponse = await fetch('/api/tasks?only=attention');
+			counts.tasks = tasksResponse.ok ? ((await tasksResponse.json()).attention ?? 0) : 0;
+		} catch (err) {
+			console.error('Failed to fetch task count:', err);
+		}
+
 		// Member emails the system has drafted and nobody has decided on yet.
 		// Admins review them, from the Member onboarding page, so only their
 		// count includes them.
@@ -170,6 +181,7 @@ function createBadgesStore() {
 		if (appId === 'feedback-admin') return counts['feedback-admin'];
 		if (appId === 'admin-logs') return counts['admin-logs'];
 		if (appId === 'member-onboarding') return counts['member-onboarding'];
+		if (appId === 'tasks') return counts.tasks;
 		// How many Wayfinder videos are still unwatched. Read live from the
 		// wayfinder store rather than the fetched counts, so the badge ticks down
 		// the instant a video finishes — and back up when a new one ships. Held
