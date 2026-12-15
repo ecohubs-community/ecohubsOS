@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createTestDb, seedUser } from './test/fixture';
+import { createTestDb, seedTask, seedUser } from './test/fixture';
 import { eq } from 'drizzle-orm';
 import * as schema from './db/schema';
 
@@ -55,6 +55,22 @@ beforeEach(() => {
 });
 
 describe('executeExit', () => {
+	it('puts a task they hold back on the list before zeroing, without penalty', async () => {
+		const poster = await seedUser(db);
+		const u = await seedUser(db, { eco: 40 });
+		const t = await seedTask(db, { creatorId: poster.id, state: 'in_review', assigneeId: u.id });
+
+		await executeExit(u.id, 'Left the community', null);
+
+		const [after] = await db.select().from(schema.tasks).where(eq(schema.tasks.id, t.id));
+		expect(after).toMatchObject({ state: 'open', assigneeId: null });
+		const rows = await db
+			.select()
+			.from(schema.ledgerEntries)
+			.where(eq(schema.ledgerEntries.userId, u.id));
+		expect(rows.map((r) => r.kind)).toEqual(['adjustment']);
+	});
+
 	it('sets the status, which is what actually denies access', async () => {
 		const u = await seedUser(db);
 		const result = await executeExit(u.id, 'Left the community', null);

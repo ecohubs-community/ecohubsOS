@@ -1,5 +1,13 @@
-import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+	index,
+	integer,
+	primaryKey,
+	sqliteTable,
+	text,
+	uniqueIndex
+} from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
+import { TASK_AUDIENCES, TASK_REVIEW_DECISIONS, TASK_STATES } from '../../tasks/types';
 
 // BetterAuth user table with extended fields
 export const user = sqliteTable('user', {
@@ -39,10 +47,8 @@ export const user = sqliteTable('user', {
 	// one link, so grants, exits and level gates all followed the wrong member.
 	// Nullable, and SQLite treats NULLs as distinct, so unlinked accounts are fine.
 	puckstackUserId: text('puckstack_user_id').unique(),
-	// Active Puckstack invitation token while onboarding is in progress.
-	// Persisted across sessions so the verify step still works when the
-	// user closes the PuckstackSignup window between handleJoin and accept.
-	// Cleared once `puckstackUserId` is set.
+	// Puckstack invitation token from the old onboarding step. Nothing writes it
+	// any more; the column goes in the later cleanup migration.
 	puckstackInviteToken: text('puckstack_invite_token'),
 
 	// Discord link, written by the Discord OAuth callback. The id is what exit
@@ -780,3 +786,258 @@ export const contactRequests = sqliteTable(
 			.where(sql`status = 'open'`)
 	})
 );
+
+// ─── Task board (drizzle/0008) ──────────────────────────────────────────────
+//
+// The rules live in $lib/tasks/* (pure) and $lib/server/tasks/* (IO). Every
+// state change is a conditional UPDATE … WHERE state IN (…), so two people
+// acting on one task at once cannot both win.
+
+// The unions live with the rules; re-exported here for server code that reads
+// the schema.
+export {
+	TASK_STATES,
+	TASK_AUDIENCES,
+	TASK_REVIEW_DECISIONS,
+	type TaskState,
+	type TaskAudience,
+	type TaskReviewDecision
+} from '../../tasks/types';
+
+/** The title and finishing bonus that tie the steps of one task together. */
+export const taskGroups = sqliteTable('task_groups', {
+	id: text('id')
+		.primaryKey()
+		.$defaultFn(() => crypto.randomUUID()),
+	title: text('title').notNull(),
+	/** 10% of the steps' base ECO, fixed at creation. */
+	bonusEco: integer('bonus_eco').notNull().default(0),
+	createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
+	createdAt: integer('created_at', { mode: 'timestamp' })
+		.notNull()
+		.$defaultFn(() => new Date()),
+	archivedAt: integer('archived_at', { mode: 'timestamp' }),
+	legacyPuckstackId: text('legacy_puckstack_id').unique()
+});
+
+export const tasks = sqliteTable(
+	'tasks',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		groupId: text('group_id').references(() => taskGroups.id, { onDelete: 'cascade' }),
+		/** 0-based position within the group; null for a single task. */
+		stepIndex: integer('step_index'),
+		title: text('title').notNull(),
+		descriptionMd: text('description_md').notNull(),
+		/** "Done when". */
+		deliverable: text('deliverable').notNull(),
+		/** A TaskSize from $lib/tasks/sizes. */
+		size: text('size').notNull(),
+		/** The size's base ECO, copied at creation. */
+		rewardEco: integer('reward_eco').notNull(),
+		whoCanTake: text('who_can_take', { enum: TASK_AUDIENCES }).notNull().default('everyone'),
+		state: text('state', { enum: TASK_STATES }).notNull().default('open'),
+		creatorId: text('creator_id').references(() => user.id, { onDelete: 'set null' }),
+		assigneeId: text('assignee_id').references(() => user.id, { onDelete: 'set null' }),
+		takenAt: integer('taken_at', { mode: 'timestamp' }),
+		dueAt: integer('due_at', { mode: 'timestamp' }),
+		bonusEarned: integer('bonus_earned', { mode: 'boolean' }).notNull().default(false),
+		wentOverdue: integer('went_overdue', { mode: 'boolean' }).notNull().default(false),
+		legacyCreatorName: text('legacy_creator_name'),
+		legacyAssigneeName: text('legacy_assignee_name'),
+		reviewsRequired: integer('reviews_required').notNull().default(1),
+		takeoverRequestedBy: text('takeover_requested_by').references(() => user.id, {
+			onDelete: 'set null'
+		}),
+		takeoverRequestedAt: integer('takeover_requested_at', { mode: 'timestamp' }),
+		/** The current assignee's first proof; reset whenever the assignee changes. */
+		submittedAt: integer('submitted_at', { mode: 'timestamp' }),
+		completedAt: integer('completed_at', { mode: 'timestamp' }),
+		archivedAt: integer('archived_at', { mode: 'timestamp' }),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date()),
+		updatedAt: integer('updated_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date()),
+		legacyPuckstackId: text('legacy_puckstack_id').unique()
+	},
+	(table) => ({
+		state: index('tasks_state').on(table.state),
+		assigneeState: index('tasks_assignee_state').on(table.assigneeId, table.state),
+		groupStep: index('tasks_group_step').on(table.groupId, table.stepIndex)
+	})
+);
+
+export const taskDependencies = sqliteTable(
+	'task_dependencies',
+	{
+		taskId: text('task_id')
+			.notNull()
+			.references(() => tasks.id, { onDelete: 'cascade' }),
+		dependsOnTaskId: text('depends_on_task_id')
+			.notNull()
+			.references(() => tasks.id, { onDelete: 'cascade' })
+	},
+	(table) => ({
+		pk: primaryKey({ columns: [table.taskId, table.dependsOnTaskId] })
+	})
+);
+
+export const taskProofs = sqliteTable(
+	'task_proofs',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		taskId: text('task_id')
+			.notNull()
+			.references(() => tasks.id, { onDelete: 'cascade' }),
+		submittedBy: text('submitted_by').references(() => user.id, { onDelete: 'set null' }),
+		bodyMd: text('body_md').notNull(),
+		/** JSON string[]: http(s) URLs. */
+		links: text('links').notNull().default('[]'),
+		/** JSON string[]: file names under tasks/<task_id>/ in storage. */
+		images: text('images').notNull().default('[]'),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => ({
+		taskCreated: index('task_proofs_task_created').on(table.taskId, table.createdAt)
+	})
+);
+
+export const taskReviews = sqliteTable(
+	'task_reviews',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		taskId: text('task_id')
+			.notNull()
+			.references(() => tasks.id, { onDelete: 'cascade' }),
+		proofId: text('proof_id')
+			.notNull()
+			.references(() => taskProofs.id, { onDelete: 'cascade' }),
+		reviewerId: text('reviewer_id').references(() => user.id, { onDelete: 'set null' }),
+		decision: text('decision', { enum: TASK_REVIEW_DECISIONS }).notNull(),
+		note: text('note'),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => ({
+		proofReviewer: uniqueIndex('task_reviews_proof_reviewer').on(table.proofId, table.reviewerId)
+	})
+);
+
+/**
+ * History on the task page. Payouts and penalties name their event row as the
+ * ledger source, so one event can pay at most once.
+ */
+export const taskEvents = sqliteTable(
+	'task_events',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		taskId: text('task_id')
+			.notNull()
+			.references(() => tasks.id, { onDelete: 'cascade' }),
+		action: text('action').notNull(),
+		actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
+		/** JSON object, action-specific. */
+		metadata: text('metadata'),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => ({
+		taskCreated: index('task_events_task_created').on(table.taskId, table.createdAt)
+	})
+);
+
+export const taskComments = sqliteTable(
+	'task_comments',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		taskId: text('task_id')
+			.notNull()
+			.references(() => tasks.id, { onDelete: 'cascade' }),
+		userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+		bodyMd: text('body_md').notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => ({
+		taskCreated: index('task_comments_task_created').on(table.taskId, table.createdAt)
+	})
+);
+
+// ECO a member put on a task, held here until it is approved (paid to the
+// person who did it) or cancelled (returned). See $lib/server/tasks/boosts.ts.
+export const taskBoosts = sqliteTable(
+	'task_boosts',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		taskId: text('task_id')
+			.notNull()
+			.references(() => tasks.id, { onDelete: 'cascade' }),
+		userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+		eco: integer('eco').notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date()),
+		paidAt: integer('paid_at', { mode: 'timestamp' }),
+		refundedAt: integer('refunded_at', { mode: 'timestamp' })
+	},
+	(table) => ({
+		task: index('task_boosts_task').on(table.taskId)
+	})
+);
+
+// A public thank-you from one member to another. See $lib/server/thanks.ts.
+export const thanks = sqliteTable(
+	'thanks',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		fromUserId: text('from_user_id').references(() => user.id, { onDelete: 'set null' }),
+		toUserId: text('to_user_id').references(() => user.id, { onDelete: 'set null' }),
+		/** 0 is fine: the note matters more than the amount. */
+		eco: integer('eco').notNull().default(0),
+		note: text('note').notNull(),
+		/** The done task it is for, when it was sent from one. */
+		taskId: text('task_id').references(() => tasks.id, { onDelete: 'set null' }),
+		/** The steward who hid it. The ECO stays where it went. */
+		hiddenBy: text('hidden_by').references(() => user.id, { onDelete: 'set null' }),
+		hiddenAt: integer('hidden_at', { mode: 'timestamp' }),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => ({
+		created: index('thanks_created').on(table.createdAt),
+		toCreated: index('thanks_to_created').on(table.toUserId, table.createdAt),
+		fromCreated: index('thanks_from_created').on(table.fromUserId, table.createdAt),
+		task: index('thanks_task').on(table.taskId)
+	})
+);
+
+export type Task = typeof tasks.$inferSelect;
+export type TaskGroup = typeof taskGroups.$inferSelect;
+export type TaskProof = typeof taskProofs.$inferSelect;
+export type TaskBoost = typeof taskBoosts.$inferSelect;
+export type Thanks = typeof thanks.$inferSelect;
+export type TaskReview = typeof taskReviews.$inferSelect;
+export type TaskEvent = typeof taskEvents.$inferSelect;
+export type TaskComment = typeof taskComments.$inferSelect;

@@ -30,7 +30,8 @@ export async function sendDiscordMessage(options: SendMessageOptions): Promise<b
 				Authorization: `Bot ${botToken}`,
 				'Content-Type': 'application/json'
 			},
-			body: JSON.stringify({ content: options.content })
+			// Never ping: a title or note with @everyone or a mention must stay text.
+			body: JSON.stringify({ content: options.content, allowed_mentions: { parse: [] } })
 		});
 
 		if (!response.ok) {

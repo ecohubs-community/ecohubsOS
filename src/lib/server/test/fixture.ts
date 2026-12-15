@@ -42,7 +42,16 @@ export const FIXTURE_TABLES = [
 	'reward_grants',
 	'wayfinder_watches',
 	'contact_requests',
-	'ledger_entries'
+	'ledger_entries',
+	'task_groups',
+	'tasks',
+	'task_dependencies',
+	'task_proofs',
+	'task_reviews',
+	'task_events',
+	'task_comments',
+	'task_boosts',
+	'thanks'
 ] as const;
 
 const DDL = `
@@ -308,6 +317,126 @@ CREATE TABLE ledger_entries (
 CREATE UNIQUE INDEX ledger_entries_source_unique
   ON ledger_entries (kind, source_type, source_id, user_id);
 CREATE INDEX ledger_entries_user_created ON ledger_entries (user_id, created_at);
+
+-- Task board, copied from drizzle/0008_tasks.sql. The UNIQUE on task_reviews
+-- is what makes a second review by the same person an update, not a row.
+CREATE TABLE task_groups (
+  id TEXT PRIMARY KEY NOT NULL,
+  title TEXT NOT NULL,
+  bonus_eco INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT REFERENCES user(id) ON DELETE SET NULL,
+  created_at INTEGER NOT NULL,
+  archived_at INTEGER,
+  legacy_puckstack_id TEXT UNIQUE
+);
+
+CREATE TABLE tasks (
+  id TEXT PRIMARY KEY NOT NULL,
+  group_id TEXT REFERENCES task_groups(id) ON DELETE CASCADE,
+  step_index INTEGER,
+  title TEXT NOT NULL,
+  description_md TEXT NOT NULL,
+  deliverable TEXT NOT NULL,
+  size TEXT NOT NULL,
+  reward_eco INTEGER NOT NULL,
+  who_can_take TEXT NOT NULL DEFAULT 'everyone',
+  state TEXT NOT NULL DEFAULT 'open',
+  creator_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+  assignee_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+  taken_at INTEGER,
+  due_at INTEGER,
+  bonus_earned INTEGER NOT NULL DEFAULT 0,
+  went_overdue INTEGER NOT NULL DEFAULT 0,
+  legacy_creator_name TEXT,
+  legacy_assignee_name TEXT,
+  reviews_required INTEGER NOT NULL DEFAULT 1,
+  takeover_requested_by TEXT REFERENCES user(id) ON DELETE SET NULL,
+  takeover_requested_at INTEGER,
+  submitted_at INTEGER,
+  completed_at INTEGER,
+  archived_at INTEGER,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  legacy_puckstack_id TEXT UNIQUE
+);
+CREATE INDEX tasks_state ON tasks (state);
+CREATE INDEX tasks_assignee_state ON tasks (assignee_id, state);
+CREATE INDEX tasks_group_step ON tasks (group_id, step_index);
+
+CREATE TABLE task_dependencies (
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  depends_on_task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  PRIMARY KEY (task_id, depends_on_task_id)
+);
+
+CREATE TABLE task_proofs (
+  id TEXT PRIMARY KEY NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  submitted_by TEXT REFERENCES user(id) ON DELETE SET NULL,
+  body_md TEXT NOT NULL,
+  links TEXT NOT NULL DEFAULT '[]',
+  images TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX task_proofs_task_created ON task_proofs (task_id, created_at);
+
+CREATE TABLE task_reviews (
+  id TEXT PRIMARY KEY NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  proof_id TEXT NOT NULL REFERENCES task_proofs(id) ON DELETE CASCADE,
+  reviewer_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+  decision TEXT NOT NULL,
+  note TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX task_reviews_proof_reviewer
+  ON task_reviews (proof_id, reviewer_id);
+
+CREATE TABLE task_events (
+  id TEXT PRIMARY KEY NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  action TEXT NOT NULL,
+  actor_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+  metadata TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX task_events_task_created ON task_events (task_id, created_at);
+
+CREATE TABLE task_comments (
+  id TEXT PRIMARY KEY NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+  body_md TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX task_comments_task_created ON task_comments (task_id, created_at);
+
+CREATE TABLE task_boosts (
+  id TEXT PRIMARY KEY NOT NULL,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  user_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+  eco INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  paid_at INTEGER,
+  refunded_at INTEGER
+);
+CREATE INDEX task_boosts_task ON task_boosts (task_id);
+
+CREATE TABLE thanks (
+  id TEXT PRIMARY KEY NOT NULL,
+  from_user_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+  to_user_id TEXT REFERENCES user(id) ON DELETE SET NULL,
+  eco INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL,
+  task_id TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+  hidden_by TEXT REFERENCES user(id) ON DELETE SET NULL,
+  hidden_at INTEGER,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX thanks_created ON thanks (created_at);
+CREATE INDEX thanks_to_created ON thanks (to_user_id, created_at);
+CREATE INDEX thanks_from_created ON thanks (from_user_id, created_at);
+CREATE INDEX thanks_task ON thanks (task_id);
 `;
 
 export type TestDb = ReturnType<typeof createTestDb>['db'];
@@ -344,6 +473,33 @@ export async function seedUser(
 			groups: JSON.stringify(['EcoHubs Member']),
 			puckstackUserId: `ps${seq}`,
 			membershipStatus: 'active',
+			...over
+		})
+		.returning();
+	return row;
+}
+
+/**
+ * Insert a task. Defaults are an open Easy task for everyone, posted by
+ * `creatorId` (required, so a test always says who posted it).
+ */
+export async function seedTask(
+	db: TestDb,
+	over: Partial<typeof schema.tasks.$inferInsert> & { creatorId: string }
+): Promise<typeof schema.tasks.$inferSelect> {
+	seq++;
+	const now = new Date();
+	const [row] = await db
+		.insert(schema.tasks)
+		.values({
+			id: `t${seq}`,
+			title: `Task ${seq}`,
+			descriptionMd: 'Something that needs doing, described well enough.',
+			deliverable: 'It is done.',
+			size: 'easy',
+			rewardEco: 100,
+			createdAt: now,
+			updatedAt: now,
 			...over
 		})
 		.returning();

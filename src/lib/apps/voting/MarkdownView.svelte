@@ -3,15 +3,21 @@
 	import DOMPurify from 'dompurify';
 
 	interface Props {
-		source: string;
+		source?: string;
+		/**
+		 * HTML that is already safe, from `renderMarkdown` in `$lib/markdown`.
+		 * Pages rendered on the server pass this: DOMPurify needs a browser.
+		 */
+		safeHtml?: string;
 		class?: string;
 	}
 
-	let { source, class: className = '' }: Props = $props();
+	let { source = '', safeHtml, class: className = '' }: Props = $props();
 
 	marked.setOptions({ gfm: true, breaks: true });
 
 	let html = $derived.by(() => {
+		if (safeHtml !== undefined) return safeHtml;
 		const raw = marked.parse(source ?? '', { async: false }) as string;
 		return DOMPurify.sanitize(raw, {
 			ALLOWED_TAGS: [
@@ -51,6 +57,7 @@
 </script>
 
 <div class={`markdown-view text-[15px] leading-relaxed text-stone-800 ${className}`}>
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -- sanitised by DOMPurify above, or built safe by renderMarkdown -->
 	{@html html}
 </div>
 

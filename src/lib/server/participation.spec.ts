@@ -92,6 +92,7 @@ describe('participation sources', () => {
 				'puckstack_activity',
 				'proposal',
 				'steward_logged',
+				'task',
 				'vote',
 				'xp'
 			].sort()
