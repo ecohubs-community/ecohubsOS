@@ -595,3 +595,286 @@ describe('exit', () => {
 		expect(ledger(a.id, 'task_penalty')).toHaveLength(0);
 	});
 });
+
+describe('boosts', () => {
+	const KEY = '0b7c1c52-3f0e-4d7b-9a51-2f6f0f3a1c11';
+	const KEY2 = '0b7e2c14-93aa-4d1b-a5c8-2e6f7d90c1b3';
+	const giver = (eco = 200) => seedUser(db, { groups: '[]', eco });
+	const boosts = (taskId: string) =>
+		db.select().from(schema.taskBoosts).where(eq(schema.taskBoosts.taskId, taskId)).all();
+	const xp = (userId: string) =>
+		db.select().from(schema.user).where(eq(schema.user.id, userId)).get()!.xp;
+
+	async function boosted() {
+		const p = await poster();
+		const [ana, tomas] = [await giver(), await giver()];
+		const t = await seedTask(db, { creatorId: p.id });
+		svc.boostTask(ana.id, t.id, 25, undefined, T0);
+		svc.boostTask(tomas.id, t.id, 50, undefined, T0);
+		return { t, p, ana, tomas };
+	}
+
+	it('takes the ECO at once, holds it on the task and leaves XP alone', async () => {
+		const { t, ana } = await boosted();
+		expect(eco(ana.id)).toBe(175);
+		expect(xp(ana.id)).toBe(0);
+		const row = boosts(t.id).find((b) => b.userId === ana.id)!;
+		expect(row).toMatchObject({ eco: 25, paidAt: null, refundedAt: null });
+		expect(ledger(ana.id)).toEqual([
+			expect.objectContaining({
+				kind: 'boost',
+				eco: -25,
+				xp: 0,
+				sourceType: 'task_boost',
+				sourceId: row.id
+			})
+		]);
+		expect(events(t.id)).toEqual(['boosted', 'boosted']);
+	});
+
+	it('pays every boost in full on top of the reward, with XP from the task alone', async () => {
+		const { t, ana, tomas } = await boosted();
+		const a = await member(0);
+		const r = await level2();
+		svc.takeTask(a.id, t.id, T0);
+		svc.submitWork(a.id, t.id, proof, at(1));
+		svc.approveTask(r.id, t.id, '', at(2));
+
+		expect(eco(a.id)).toBe(125 + 75);
+		expect(xp(a.id)).toBe(188);
+		expect(ledger(a.id, 'task_reward')).toEqual([expect.objectContaining({ eco: 125, xp: 188 })]);
+		expect(
+			ledger(a.id, 'boost_payout')
+				.map((e) => [e.eco, e.xp])
+				.sort()
+		).toEqual([
+			[25, 0],
+			[50, 0]
+		]);
+		expect(boosts(t.id).every((b) => b.paidAt !== null && b.refundedAt === null)).toBe(true);
+		expect([eco(ana.id), eco(tomas.id)]).toEqual([175, 150]);
+	});
+
+	it('does not cut a boost when the task is late', async () => {
+		const { t } = await boosted();
+		const a = await member(0);
+		const r = await level2();
+		svc.takeTask(a.id, t.id, T0);
+		materialiseTaskDeadlines(at(7.1));
+		svc.submitWork(a.id, t.id, proof, at(7.2));
+		svc.approveTask(r.id, t.id, '', at(8));
+		expect(eco(a.id)).toBe(90 + 75);
+		expect(xp(a.id)).toBe(135);
+	});
+
+	it('moves with a takeover to whoever finishes', async () => {
+		const { t } = await boosted();
+		const [jonas, lea, r] = [await member(), await member(), await level2()];
+		svc.takeTask(jonas.id, t.id, T0);
+		materialiseTaskDeadlines(at(7.1));
+		svc.requestTakeover(lea.id, t.id, at(7.2));
+		materialiseTaskDeadlines(at(8.3));
+		expect(task(t.id).assigneeId).toBe(lea.id);
+		svc.submitWork(lea.id, t.id, proof, at(9));
+		svc.approveTask(r.id, t.id, '', at(10));
+		expect(ledger(lea.id, 'boost_payout').reduce((s, e) => s + e.eco, 0)).toBe(75);
+		expect(ledger(jonas.id, 'boost_payout')).toHaveLength(0);
+	});
+
+	it('stays on the task through a give-back and a release', async () => {
+		const { t } = await boosted();
+		const [a, s] = [await member(), await steward()];
+		svc.takeTask(a.id, t.id, T0);
+		svc.giveBack(a.id, t.id, at(1));
+		svc.takeTask(a.id, t.id, at(1));
+		svc.releaseTask(s.id, t.id, at(2));
+		expect(boosts(t.id).every((b) => !b.paidAt && !b.refundedAt)).toBe(true);
+	});
+
+	it('gives each boost back when the task is cancelled', async () => {
+		const { t, ana, tomas } = await boosted();
+		const s = await steward();
+		svc.cancelTask(s.id, t.id, 'Not needed', at(1));
+		expect([eco(ana.id), eco(tomas.id)]).toEqual([200, 200]);
+		expect(ledger(ana.id, 'boost_refund')).toEqual([expect.objectContaining({ eco: 25, xp: 0 })]);
+		const cancelled = db
+			.select()
+			.from(schema.taskEvents)
+			.where(and(eq(schema.taskEvents.taskId, t.id), eq(schema.taskEvents.action, 'cancelled')))
+			.get()!;
+		expect(JSON.parse(cancelled.metadata!).boostsReturned).toBe(75);
+	});
+
+	it('keeps the boost of someone who left, and pays it if the task is reopened', async () => {
+		const { t, ana, tomas } = await boosted();
+		const [a, r, s] = [await member(0), await level2(), await steward()];
+		db.update(schema.user)
+			.set({ membershipStatus: 'exited', eco: 0 })
+			.where(eq(schema.user.id, ana.id))
+			.run();
+		svc.cancelTask(s.id, t.id, '', at(1));
+		expect([eco(ana.id), eco(tomas.id)]).toEqual([0, 200]);
+
+		svc.reopenTask(s.id, t.id, at(2));
+		expect(eco(tomas.id)).toBe(200);
+		svc.takeTask(a.id, t.id, at(2));
+		svc.submitWork(a.id, t.id, proof, at(3));
+		svc.approveTask(r.id, t.id, '', at(4));
+		expect(ledger(a.id, 'boost_payout').map((e) => e.eco)).toEqual([25]);
+	});
+
+	it('refunds someone on standby', async () => {
+		const { t, ana } = await boosted();
+		const s = await steward();
+		db.update(schema.user)
+			.set({ membershipStatus: 'standby' })
+			.where(eq(schema.user.id, ana.id))
+			.run();
+		svc.cancelTask(s.id, t.id, '', at(1));
+		expect(eco(ana.id)).toBe(200);
+	});
+
+	it('gives boosts back when nobody can be paid for the approved task', async () => {
+		const { t, ana, tomas } = await boosted();
+		const [a, r] = [await member(0), await level2()];
+		svc.takeTask(a.id, t.id, T0);
+		svc.submitWork(a.id, t.id, proof, at(1));
+		db.update(schema.user)
+			.set({ membershipStatus: 'exited' })
+			.where(eq(schema.user.id, a.id))
+			.run();
+		svc.approveTask(r.id, t.id, '', at(2));
+		expect(ledger(a.id)).toHaveLength(0);
+		expect([eco(ana.id), eco(tomas.id)]).toEqual([200, 200]);
+	});
+
+	it("pays a step's boost with that step and leaves the finishing bonus at 10% of the bases", async () => {
+		const p = await level2();
+		const ana = await giver();
+		const [jonas, r] = [await member(0), await steward()];
+		const step = (startsAfter: number[]) => ({
+			title: 'A step title',
+			descriptionMd: 'What this step involves.',
+			deliverable: 'Step done.',
+			size: 'easy',
+			startsAfter
+		});
+		const { taskIds, groupId } = svc.createTask(
+			p.id,
+			{ title: 'Two steps', steps: [step([]), step([0])] },
+			T0
+		);
+		// A step that still waits can be boosted too.
+		svc.boostTask(ana.id, taskIds[1], 100, undefined, T0);
+		for (const id of taskIds) {
+			svc.takeTask(jonas.id, id, at(1));
+			svc.submitWork(jonas.id, id, proof, at(1));
+			svc.approveTask(r.id, id, '', at(2));
+			const paid = ledger(jonas.id, 'boost_payout').length;
+			expect(paid).toBe(id === taskIds[1] ? 1 : 0);
+		}
+		const group = db
+			.select()
+			.from(schema.taskGroups)
+			.where(eq(schema.taskGroups.id, groupId!))
+			.get()!;
+		expect(group.bonusEco).toBe(20);
+		expect(ledger(jonas.id, 'group_bonus')[0].eco).toBe(20);
+	});
+
+	it('lets the poster boost, but never the person doing it', async () => {
+		const p = await seedUser(db, { groups: MEMBER, eco: 100 });
+		const a = await seedUser(db, { groups: MEMBER, eco: 100 });
+		const t = await seedTask(db, { creatorId: p.id });
+		svc.takeTask(a.id, t.id, T0);
+		svc.boostTask(p.id, t.id, 25, undefined, T0);
+		expect(() => svc.boostTask(a.id, t.id, 25, undefined, T0)).toThrow(
+			expect.objectContaining({ status: 403 })
+		);
+		expect(eco(a.id)).toBe(100);
+		expect(boosts(t.id)).toHaveLength(1);
+	});
+
+	it.each(['in_review', 'done', 'cancelled', 'archived'] as const)(
+		'refuses a task that is %s with 409',
+		async (state) => {
+			const p = await poster();
+			const g = await giver();
+			const t = await seedTask(db, { creatorId: p.id, state, assigneeId: p.id });
+			expect(() => svc.boostTask(g.id, t.id, 25, undefined, T0)).toThrow(
+				expect.objectContaining({ status: 409 })
+			);
+			expect(eco(g.id)).toBe(200);
+		}
+	);
+
+	it.each([30, 0, -25, '25', null, 25.5])('refuses %j as an amount', async (amount) => {
+		const { t, ana } = await boosted();
+		expect(() => svc.boostTask(ana.id, t.id, amount, undefined, T0)).toThrow(
+			expect.objectContaining({ status: 400 })
+		);
+		expect(eco(ana.id)).toBe(175);
+	});
+
+	it('refuses more than the balance and writes nothing', async () => {
+		const p = await poster();
+		const g = await giver(40);
+		const t = await seedTask(db, { creatorId: p.id });
+		svc.boostTask(g.id, t.id, 25, undefined, T0);
+		expect(() => svc.boostTask(g.id, t.id, 25, undefined, T0)).toThrow(
+			expect.objectContaining({ status: 409, message: "You have 15 ECO, so you can't give 25." })
+		);
+		expect(eco(g.id)).toBe(15);
+		expect(boosts(t.id)).toHaveLength(1);
+		expect(ledger(g.id)).toHaveLength(1);
+		expect(events(t.id)).toEqual(['boosted']);
+	});
+
+	it('takes the ECO once when the same boost is sent again', async () => {
+		const p = await poster();
+		const g = await giver();
+		const t = await seedTask(db, { creatorId: p.id });
+		svc.boostTask(g.id, t.id, 50, KEY, T0);
+		svc.boostTask(g.id, t.id, 50, KEY, at(0.1));
+		expect(eco(g.id)).toBe(150);
+		expect(boosts(t.id)).toHaveLength(1);
+		expect(events(t.id)).toEqual(['boosted']);
+		expect(() => svc.boostTask(g.id, t.id, 100, KEY, at(0.2))).toThrow(
+			expect.objectContaining({ status: 409 })
+		);
+		expect(eco(g.id)).toBe(150);
+	});
+
+	it('says a repeated boost went through even when the task has moved on', async () => {
+		const p = await poster();
+		const g = await giver();
+		const a = await giver();
+		const t = await seedTask(db, { creatorId: p.id });
+		svc.boostTask(g.id, t.id, 50, KEY2, T0);
+		db.update(schema.tasks)
+			.set({ state: 'in_review', assigneeId: a.id })
+			.where(eq(schema.tasks.id, t.id))
+			.run();
+		expect(svc.boostTask(g.id, t.id, 50, KEY2, at(0.1)).id).toBe(t.id);
+		expect(eco(g.id)).toBe(150);
+		// Someone else cannot use the key to ask about it.
+		expect(() => svc.boostTask(a.id, t.id, 50, KEY2, at(0.1))).toThrow(
+			expect.objectContaining({ status: 409 })
+		);
+	});
+
+	it('never writes XP on any boost row', async () => {
+		const rows = db.select().from(schema.ledgerEntries).all();
+		const mine = rows.filter((r) => r.kind.startsWith('boost'));
+		expect(mine.length).toBeGreaterThan(0);
+		expect(mine.every((r) => r.xp === 0)).toBe(true);
+		// What went in came out, or is still held.
+		const heldEco = db
+			.select()
+			.from(schema.taskBoosts)
+			.all()
+			.filter((b) => !b.paidAt && !b.refundedAt)
+			.reduce((s, b) => s + b.eco, 0);
+		expect(mine.reduce((s, r) => s + r.eco, 0)).toBe(-heldEco);
+	});
+});

@@ -3,6 +3,7 @@ import type { PageServerLoad } from './$types';
 import { guardPage } from '$lib/server/pages';
 import { materialiseTaskDeadlines } from '$lib/server/tasks/materialise';
 import { getViewer, taskDetail, viewerSummary } from '$lib/server/tasks/queries';
+import { givingLimits } from '$lib/server/thanks';
 import { TASK_ID } from '$lib/server/tasks/images';
 
 /** One task: what it asks, what was sent in, and the one box of what the viewer can do. */
@@ -18,6 +19,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	return {
 		now: now.toISOString(),
 		viewer: viewerSummary(viewer, user.displayName?.trim() || user.name, user.xp ?? 0),
+		giving: givingLimits(user.id, now),
 		task
 	};
 };

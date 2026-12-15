@@ -3,7 +3,7 @@
  * done box show the numbers the server pays with, from these functions.
  *
  * One rounding on the ECO, then `xpFromEco`, so a task and a grant of the same
- * ECO give the same XP. Boosts (PR 8) are added to the ECO after the XP is
+ * ECO give the same XP. Boosts are added to the ECO after the XP is
  * worked out, so XP never comes from a boost.
  */
 
@@ -14,7 +14,7 @@ export interface PayoutInput {
 	base: number;
 	bonusEarned: boolean;
 	wentOverdue: boolean;
-	/** ECO others added (PR 8). */
+	/** ECO others added. */
 	boosts?: readonly number[];
 }
 

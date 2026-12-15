@@ -4,9 +4,9 @@
  * can't be scripted, so this skips the login: it seeds three people with
  * sessions and writes Playwright storage states holding their session cookies.
  *
- *   - poster:   Member, Level 2 (can post a task with steps)
+ *   - poster:   Member, Level 2 (can post a task with steps), with ECO to give
  *   - taker:    Member, Level 1
- *   - reviewer: Steward
+ *   - reviewer: Steward, with ECO to give
  *
  * The schema is the app's own (`drizzle-kit export`), so the pages load as
  * they do in production. Nothing here touches a real database or secret: the
@@ -43,15 +43,15 @@ db.exec(schemaSql.replaceAll('--> statement-breakpoint', ''));
 
 const now = Math.floor(Date.now() / 1000);
 const PEOPLE = [
-	{ id: 'e2e-poster', name: 'Paula Poster', groups: ['EcoHubs Member'], xp: 450 },
-	{ id: 'e2e-taker', name: 'Tomás Taker', groups: ['EcoHubs Member'], xp: 120 },
-	{ id: 'e2e-reviewer', name: 'Rita Reviewer', groups: ['EcoHubs Steward'], xp: 0 }
+	{ id: 'e2e-poster', name: 'Paula Poster', groups: ['EcoHubs Member'], xp: 450, eco: 300 },
+	{ id: 'e2e-taker', name: 'Tomás Taker', groups: ['EcoHubs Member'], xp: 120, eco: 0 },
+	{ id: 'e2e-reviewer', name: 'Rita Reviewer', groups: ['EcoHubs Steward'], xp: 0, eco: 100 }
 ] as const;
 
 const insertUser = db.prepare(`
 	INSERT INTO user (id, name, email, email_verified, created_at, updated_at, groups,
 		onboarding_progress, onboarding_started_at, onboarding_completed_at, membership_status, xp, eco)
-	VALUES (@id, @name, @email, 1, @now, @now, @groups, @progress, @now, @now, 'active', @xp, 0)
+	VALUES (@id, @name, @email, 1, @now, @now, @groups, @progress, @now, @now, 'active', @xp, @eco)
 `);
 const insertSession = db.prepare(`
 	INSERT INTO session (id, user_id, token, expires_at, created_at, updated_at)
@@ -73,7 +73,8 @@ for (const p of PEOPLE) {
 		now,
 		groups: JSON.stringify(p.groups),
 		progress: JSON.stringify({ 'manifesto-sign': true }),
-		xp: p.xp
+		xp: p.xp,
+		eco: p.eco
 	});
 	const token = randomBytes(24).toString('hex');
 	insertSession.run({ id: `s-${p.id}`, userId: p.id, token, expires: now + 7 * 86400, now });

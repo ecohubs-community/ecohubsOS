@@ -4,11 +4,15 @@
 	`availableActions` on the server, so a button here is never refused there
 	for a reason the box did not show.
 
+	Boosting sits under the main button and is there even when taking the task
+	is not.
+
 	Actions that need a word first (asking for changes, cancelling) or that are
 	hard to undo (archiving, releasing) open a small step inside the box.
 -->
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import BoostSection from './BoostSection.svelte';
 	import TaskTag from './TaskTag.svelte';
 	import { xpFromEco } from '$lib/policy';
 	import { taskPayout } from '$lib/tasks/payout';
@@ -28,6 +32,7 @@
 		task,
 		busy = false,
 		steward = false,
+		eco = 0,
 		onaction
 	}: {
 		situation: Situation;
@@ -35,11 +40,13 @@
 		busy?: boolean;
 		/** Labels the line of extra actions as a steward's rather than the poster's. */
 		steward?: boolean;
+		/** The viewer's balance, for boosting. */
+		eco?: number;
 		/**
 		 * Runs an action. `submit` opens the form on the page instead of posting.
 		 * Resolves true when it went through, so the box can close its step.
 		 */
-		onaction: (action: TaskAction, body?: Record<string, string>) => Promise<boolean>;
+		onaction: (action: TaskAction, body?: Record<string, string | number>) => Promise<boolean>;
 	} = $props();
 
 	interface Step {
@@ -86,6 +93,8 @@
 	};
 
 	let step = $state<Step | null>(null);
+	// A refresh may have taken the action away (someone else acted first).
+	const stepOpen = $derived(step !== null && task.actions.includes(step.action));
 	let text = $state('');
 	let moreOpen = $state(false);
 
@@ -182,8 +191,7 @@
 		</dl>
 	{/if}
 
-	<!-- A refresh may have taken the action away (someone else acted first). -->
-	{#if step && task.actions.includes(step.action)}
+	{#if step && stepOpen}
 		<form class="flex flex-col gap-3 border-t border-stone-100 pt-3.5" onsubmit={confirmStep}>
 			<p class="text-[15px] font-semibold">{step.title}</p>
 			{#if step.field}
@@ -212,7 +220,11 @@
 		</form>
 	{:else}
 		{#if situation.primary}{@render button(situation.primary, true)}{/if}
-		{#if situation.secondary}{@render button(situation.secondary, !situation.primary)}{/if}
+		<!-- A lone button is the main one, except on a done task, where thanks is an extra. -->
+		{#if situation.secondary}{@render button(
+				situation.secondary,
+				!situation.primary && situation.kind !== 'done'
+			)}{/if}
 		{#if situation.under}
 			<p class="-mt-1 text-center text-[13px] leading-normal text-ecohubs-muted">
 				{situation.under}
@@ -241,6 +253,14 @@
 				{/if}
 			</div>
 		{/if}
+	{/if}
+
+	<!-- Hidden rather than gone while a step is open: it remembers a boost whose
+	     answer was lost, so pressing again cannot take the ECO twice. -->
+	{#if task.actions.includes('boost')}
+		<div hidden={stepOpen}>
+			<BoostSection {eco} {busy} onboost={(body) => onaction('boost', body)} />
+		</div>
 	{/if}
 
 	{#if stewardLine.length > 0 && !step}

@@ -7,13 +7,15 @@
 	import TaskTag from './TaskTag.svelte';
 	import { getSize } from '$lib/tasks/sizes';
 	import { xpFromEco } from '$lib/policy';
-	import { onTimeExtra } from '$lib/tasks/payout';
+	import { onTimeExtra, taskPayout } from '$lib/tasks/payout';
 	import {
 		ago,
+		boostChip,
 		cardTag,
 		dayName,
 		shortDate,
 		shortName,
+		thankedBy,
 		timeLeft,
 		rewardChip
 	} from '$lib/tasks/words';
@@ -35,6 +37,25 @@
 	const tag = $derived(cardTag({ ...task, assigneeId: task.assignee?.id ?? null }, viewerId, now));
 	const reward = $derived(rewardChip(getSize(task.size).label, task.rewardEco));
 	const xp = $derived(`${xpFromEco(task.rewardEco)} XP`);
+
+	/** On a finished task: what the boost added, and who said thanks. */
+	const extras = $derived.by(() => {
+		if (view !== 'done') return [];
+		const out: string[] = [];
+		if (task.boostEco > 0 && task.assignee) {
+			const own = taskPayout({
+				base: task.rewardEco,
+				bonusEarned: task.bonusEarned,
+				wentOverdue: task.wentOverdue
+			}).taskEco;
+			const source = task.boosterCount > 1 ? 'boosts' : 'a boost';
+			out.push(
+				`${shortName(task.assignee.name)} got ${own} ECO, and ${task.boostEco} more from ${source}.`
+			);
+		}
+		if (task.thankedBy > 0) out.push(`${thankedBy(task.thankedBy)}.`);
+		return out;
+	});
 
 	const when = $derived.by(() => {
 		if (task.state === 'open') return `You would have ${POLICY.tasks.daysToFinish} days`;
@@ -84,12 +105,21 @@
 			<p class="mt-1.5 text-[14.5px] leading-relaxed text-stone-600">{task.firstLine}</p>
 		{/if}
 		<p class="mt-2.5 text-[13px] text-ecohubs-muted">{by}</p>
+		{#if extras.length > 0}
+			<p class="mt-1 text-[13px] text-stone-600">{extras.join(' ')}</p>
+		{/if}
 	</div>
-	<div class="flex flex-col items-end gap-1.5">
+	<!-- Under the text on a phone, so it lines up with it there. -->
+	<div class="flex flex-col items-start gap-1.5 sm:items-end">
 		<span
 			title={xp}
 			class="rounded-full bg-ecohubs-ivory px-3 py-1.5 font-mono text-[12.5px] whitespace-nowrap text-ecohubs-dark"
 			>{reward}</span
 		>
+		{#if task.boostEco > 0 && view !== 'done'}
+			<span class="font-mono text-[12.5px] text-amber-800"
+				>{boostChip(task.boostEco, task.boosterCount)}</span
+			>
+		{/if}
 	</div>
 </a>

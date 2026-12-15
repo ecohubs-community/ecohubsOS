@@ -6,6 +6,8 @@
 	import { WAYFINDER_VIDEOS } from '$lib/wayfinder/videos';
 	import TodoList from '$lib/components/home/TodoList.svelte';
 	import ContactAnswered from '$lib/components/home/ContactAnswered.svelte';
+	import ThanksCard from '$lib/components/thanks/ThanksCard.svelte';
+	import ThanksForm from '$lib/components/thanks/ThanksForm.svelte';
 	import { formatDay } from '$lib/members';
 	import {
 		voteTodos,
@@ -31,6 +33,7 @@
 	let proposals = $state<ProposalSummary[]>([]);
 	let decided = $state<Decided[]>([]);
 	let loading = $state(true);
+	let thanking = $state(false);
 
 	const firstName = $derived(
 		(auth.user?.displayName?.trim() || auth.user?.name || '').split(/\s+/)[0] || 'there'
@@ -131,6 +134,41 @@
 			/>
 		</section>
 
+		{#if data.thanks}
+			<section class="mt-12" aria-labelledby="thanks">
+				<div class="mb-2 flex items-baseline justify-between gap-4">
+					<h2 id="thanks" class="font-serif text-2xl font-medium">Thanks</h2>
+					<button type="button" class="link text-sm" onclick={() => (thanking = true)}
+						>Thank someone</button
+					>
+				</div>
+				{#if data.thanks.recent.length > 0}
+					<p class="mb-4 text-[14.5px] leading-relaxed text-stone-600">
+						What members thanked each other for in the last two weeks. Everyone in EcoHubs can see
+						these.
+					</p>
+					<ul class="grid grid-cols-[repeat(auto-fill,minmax(min(240px,100%),1fr))] gap-3">
+						{#each data.thanks.recent as t (t.id)}
+							<li class="flex">
+								<ThanksCard
+									thanks={t}
+									now={new Date(data.thanks.now)}
+									canHide={data.thanks.canHide}
+								/>
+							</li>
+						{/each}
+					</ul>
+					<p class="mt-3 text-[13px] text-ecohubs-muted">
+						Each thank-you is also posted on Discord, in the channel where new tasks appear.
+					</p>
+				{:else}
+					<p class="text-[14.5px] leading-relaxed text-stone-600">
+						No thank-yous in the last two weeks. Did someone help you? Tell them.
+					</p>
+				{/if}
+			</section>
+		{/if}
+
 		{#if decided.length > 0}
 			<section class="mt-12" aria-labelledby="decided">
 				<div class="mb-4 flex items-baseline justify-between gap-4">
@@ -182,6 +220,12 @@
 						{data.balances.xp.toLocaleString()} · {data.balances.eco.toLocaleString()}
 					</dd>
 				</div>
+				{#if data.thanks}
+					<div class="flex justify-between gap-4">
+						<dt class="text-stone-600">Thanks received</dt>
+						<dd class="font-medium">{data.thanks.received}</dd>
+					</div>
+				{/if}
 				{#if data.contactMode}
 					<div class="flex justify-between gap-4">
 						<dt class="text-stone-600">Contact</dt>
@@ -210,3 +254,11 @@
 		{/if}
 	</aside>
 </div>
+
+{#if thanking && data.thanks}
+	<ThanksForm
+		people={data.thanks.people}
+		giving={data.thanks.giving}
+		onclose={() => (thanking = false)}
+	/>
+{/if}

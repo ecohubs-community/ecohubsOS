@@ -68,14 +68,18 @@
 								: 'text-stone-600'}">{step.title}</span
 					>
 					<TaskTag {tag} />
-					{#if step.assignee && step.state !== 'open'}
-						<span class="w-[140px] text-[13px] text-stone-600">{shortName(step.assignee.name)}</span
-						>
-					{:else}
-						<span class="w-[140px] font-mono text-[12.5px] text-ecohubs-dark"
-							>{getSize(step.size).label} · +{step.rewardEco} ECO</span
-						>
-					{/if}
+					<span class="flex w-[140px] flex-col gap-0.5">
+						{#if step.assignee && step.state !== 'open'}
+							<span class="text-[13px] text-stone-600">{shortName(step.assignee.name)}</span>
+						{:else}
+							<span class="font-mono text-[12.5px] text-ecohubs-dark"
+								>{getSize(step.size).label} · +{step.rewardEco} ECO</span
+							>
+						{/if}
+						{#if step.boostEco > 0 && step.state !== 'done'}
+							<span class="font-mono text-[12.5px] text-amber-800">+{step.boostEco} boosted</span>
+						{/if}
+					</span>
 				</a>
 			</li>
 		{/each}

@@ -115,7 +115,9 @@ export type Capability =
 	| 'task.take'
 	| 'task.create'
 	| 'task.review'
-	| 'task.manage';
+	| 'task.manage'
+	| 'eco.spend'
+	| 'thanks.hide';
 
 export interface CapabilitySpec {
 	/**
@@ -202,7 +204,12 @@ export const CAPABILITIES: Record<Capability, CapabilitySpec> = {
 	'task.take': { label: 'Taking tasks', minRole: 'trial', statuses: ['active'] },
 	'task.create': { label: 'Posting tasks', minRole: 'member', statuses: ['active'] },
 	'task.review': { label: 'Checking finished tasks', minRole: 'member', statuses: ['active'] },
-	'task.manage': { label: 'Managing tasks', minRole: 'steward', statuses: ['active'] }
+	'task.manage': { label: 'Managing tasks', minRole: 'steward', statuses: ['active'] },
+
+	// Giving ECO you have: boosting a task and thanking someone. It only moves
+	// ECO and never touches XP, so trial members can do it too.
+	'eco.spend': { label: 'Giving ECO', minRole: 'trial', statuses: ['active'] },
+	'thanks.hide': { label: 'Hiding a thank-you', minRole: 'steward', statuses: ['active'] }
 };
 
 // ---------------------------------------------------------------------------
@@ -280,6 +287,22 @@ export const POLICY = {
 		maxSteps: 15,
 		/** A proof waiting longer than this is an urgent to-do. */
 		reviewUrgentDays: 3
+	},
+
+	/** ECO members put on a task for whoever finishes it. */
+	boosts: {
+		amounts: [25, 50, 100] as readonly number[]
+	},
+
+	/** Public thank-yous between members. */
+	thanks: {
+		amounts: [0, 10, 25, 50] as readonly number[],
+		noteMax: 280,
+		/** ECO one person may give as thanks in any 24 hours. */
+		maxEcoPerDay: 100,
+		/** Home shows the latest few of the last days; profiles keep them all. */
+		homeDays: 14,
+		homeCount: 5
 	},
 
 	/**

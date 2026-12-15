@@ -47,10 +47,8 @@ export const user = sqliteTable('user', {
 	// one link, so grants, exits and level gates all followed the wrong member.
 	// Nullable, and SQLite treats NULLs as distinct, so unlinked accounts are fine.
 	puckstackUserId: text('puckstack_user_id').unique(),
-	// Active Puckstack invitation token while onboarding is in progress.
-	// Persisted across sessions so the verify step still works when the
-	// user closes the PuckstackSignup window between handleJoin and accept.
-	// Cleared once `puckstackUserId` is set.
+	// Puckstack invitation token from the old onboarding step. Nothing writes it
+	// any more; the column goes in the later cleanup migration.
 	puckstackInviteToken: text('puckstack_invite_token'),
 
 	// Discord link, written by the Discord OAuth callback. The id is what exit
@@ -982,9 +980,64 @@ export const taskComments = sqliteTable(
 	})
 );
 
+// ECO a member put on a task, held here until it is approved (paid to the
+// person who did it) or cancelled (returned). See $lib/server/tasks/boosts.ts.
+export const taskBoosts = sqliteTable(
+	'task_boosts',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		taskId: text('task_id')
+			.notNull()
+			.references(() => tasks.id, { onDelete: 'cascade' }),
+		userId: text('user_id').references(() => user.id, { onDelete: 'set null' }),
+		eco: integer('eco').notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date()),
+		paidAt: integer('paid_at', { mode: 'timestamp' }),
+		refundedAt: integer('refunded_at', { mode: 'timestamp' })
+	},
+	(table) => ({
+		task: index('task_boosts_task').on(table.taskId)
+	})
+);
+
+// A public thank-you from one member to another. See $lib/server/thanks.ts.
+export const thanks = sqliteTable(
+	'thanks',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		fromUserId: text('from_user_id').references(() => user.id, { onDelete: 'set null' }),
+		toUserId: text('to_user_id').references(() => user.id, { onDelete: 'set null' }),
+		/** 0 is fine: the note matters more than the amount. */
+		eco: integer('eco').notNull().default(0),
+		note: text('note').notNull(),
+		/** The done task it is for, when it was sent from one. */
+		taskId: text('task_id').references(() => tasks.id, { onDelete: 'set null' }),
+		/** The steward who hid it. The ECO stays where it went. */
+		hiddenBy: text('hidden_by').references(() => user.id, { onDelete: 'set null' }),
+		hiddenAt: integer('hidden_at', { mode: 'timestamp' }),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => ({
+		created: index('thanks_created').on(table.createdAt),
+		toCreated: index('thanks_to_created').on(table.toUserId, table.createdAt),
+		fromCreated: index('thanks_from_created').on(table.fromUserId, table.createdAt),
+		task: index('thanks_task').on(table.taskId)
+	})
+);
+
 export type Task = typeof tasks.$inferSelect;
 export type TaskGroup = typeof taskGroups.$inferSelect;
 export type TaskProof = typeof taskProofs.$inferSelect;
+export type TaskBoost = typeof taskBoosts.$inferSelect;
+export type Thanks = typeof thanks.$inferSelect;
 export type TaskReview = typeof taskReviews.$inferSelect;
 export type TaskEvent = typeof taskEvents.$inferSelect;
 export type TaskComment = typeof taskComments.$inferSelect;

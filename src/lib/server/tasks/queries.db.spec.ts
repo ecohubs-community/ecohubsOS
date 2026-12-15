@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { createTestDb, seedTask, seedUser } from '../test/fixture';
 import * as schema from '../db/schema';
 import { ROLE_GROUPS } from '$lib/policy';
@@ -232,5 +233,132 @@ describe('audienceCounts', () => {
 			steward: 1,
 			admin: 0
 		});
+	});
+});
+
+describe('boosts and thanks on the board', () => {
+	const at = (days: number) => new Date(T0.getTime() + days * DAY);
+	const proof = { bodyMd: 'Here is all of it, done.', links: [], images: [] };
+
+	it('puts boosted tasks first in For you, newest first within each half', async () => {
+		const p = await seedUser(db(), { groups: MEMBER });
+		const me = await seedUser(db(), { groups: MEMBER, eco: 500 });
+		const ids = [];
+		for (const d of [0, 1, 2, 3])
+			ids.push((await seedTask(db(), { creatorId: p.id, createdAt: at(d) })).id);
+		svc.boostTask(me.id, ids[0], 100, undefined, at(4));
+		svc.boostTask(me.id, ids[1], 25, undefined, at(4));
+		svc.boostTask(me.id, ids[1], 25, undefined, at(4));
+
+		const list = q.listTasks(q.getViewer(me.id));
+		expect(list.forYou.map((c) => c.id)).toEqual([ids[1], ids[0], ids[3], ids[2]]);
+		expect(list.forYou[0]).toMatchObject({ boostEco: 50, boosterCount: 1 });
+	});
+
+	it('counts a task with steps as boosted only for a step you can take', async () => {
+		const p = await seedUser(db(), { groups: MEMBER, xp: 400, eco: 500 });
+		const me = await seedUser(db(), { groups: MEMBER });
+		const step = {
+			title: 'A step title',
+			descriptionMd: 'What this step involves.',
+			deliverable: 'Step done.',
+			size: 'easy'
+		};
+		const g = svc.createTask(
+			p.id,
+			{
+				title: 'Two steps',
+				steps: [
+					{ ...step, startsAfter: [] },
+					{ ...step, startsAfter: [0] }
+				]
+			},
+			at(0)
+		);
+		const newer = await seedTask(db(), { creatorId: p.id, createdAt: at(1) });
+		const order = () => q.listTasks(q.getViewer(me.id)).forYou.map((c) => c.id);
+
+		svc.boostTask(p.id, g.taskIds[1], 25, undefined, at(2));
+		expect(order()).toEqual([newer.id, g.groupId]);
+		svc.boostTask(p.id, g.taskIds[0], 25, undefined, at(2));
+		expect(order()).toEqual([g.groupId, newer.id]);
+	});
+
+	it('names who boosted, in the history and once it is paid', async () => {
+		const p = await seedUser(db(), { groups: MEMBER, name: 'Maya' });
+		const ana = await seedUser(db(), { groups: MEMBER, name: 'Ana', eco: 100 });
+		const tomas = await seedUser(db(), { groups: MEMBER, name: 'Tomás', eco: 100 });
+		const jonas = await seedUser(db(), { groups: MEMBER, name: 'Jonas' });
+		const r = await seedUser(db(), { groups: STEWARD, name: 'Lea' });
+		const t = await seedTask(db(), { creatorId: p.id });
+		svc.boostTask(ana.id, t.id, 25, undefined, at(0));
+		svc.boostTask(tomas.id, t.id, 25, undefined, at(0.1));
+		svc.takeTask(jonas.id, t.id, at(1));
+		svc.boostTask(ana.id, t.id, 25, undefined, at(1.1));
+
+		const live = q.taskDetail(t.id, q.getViewer(r.id))!;
+		expect(live.history.map((h) => h.text)).toEqual([
+			'Ana and Tomás boosted it, 25 ECO each',
+			'Jonas took it',
+			'Ana boosted it, 25 ECO'
+		]);
+		expect(live.boosters.map((b) => [b.person.name, b.eco])).toEqual([
+			['Ana', 50],
+			['Tomás', 25]
+		]);
+		expect(live).toMatchObject({ boostEco: 75, boosterCount: 2 });
+
+		svc.submitWork(jonas.id, t.id, proof, at(2));
+		svc.approveTask(r.id, t.id, '', at(3));
+		const done = q.taskDetail(t.id, q.getViewer(r.id))!;
+		expect(done.boostEco).toBe(75);
+		expect(done.actions).toContain('thank');
+		expect(q.taskDetail(t.id, q.getViewer(jonas.id))!.actions).not.toContain('thank');
+
+		db()
+			.update(schema.user)
+			.set({ membershipStatus: 'exited' })
+			.where(eq(schema.user.id, jonas.id))
+			.run();
+		expect(q.taskDetail(t.id, q.getViewer(r.id))!.actions).not.toContain('thank');
+	});
+
+	it('shows no boost on a cancelled task, and what went back', async () => {
+		const p = await seedUser(db(), { groups: MEMBER });
+		const ana = await seedUser(db(), { groups: MEMBER, eco: 100 });
+		const gone = await seedUser(db(), { groups: MEMBER, eco: 100 });
+		const s = await seedUser(db(), { groups: STEWARD });
+		const t = await seedTask(db(), { creatorId: p.id });
+		svc.boostTask(ana.id, t.id, 50, undefined, at(0));
+		svc.boostTask(gone.id, t.id, 25, undefined, at(0));
+		db()
+			.update(schema.user)
+			.set({ membershipStatus: 'exited' })
+			.where(eq(schema.user.id, gone.id))
+			.run();
+		svc.cancelTask(s.id, t.id, 'Not needed', at(1));
+		const d = q.taskDetail(t.id, q.getViewer(s.id))!;
+		expect(d).toMatchObject({ boostEco: 0, boosters: [], cancel: { boostsReturned: 50 } });
+
+		svc.reopenTask(s.id, t.id, at(2));
+		expect(q.taskDetail(t.id, q.getViewer(s.id))!.boostEco).toBe(25);
+	});
+
+	it('counts the people who said thanks, each once and without hidden ones', async () => {
+		const p = await seedUser(db(), { groups: MEMBER });
+		const [ana, tomas] = [await seedUser(db(), {}), await seedUser(db(), {})];
+		const t = await seedTask(db(), { creatorId: p.id, state: 'done', assigneeId: p.id });
+		const row = (fromUserId: string, hiddenAt: Date | null = null) => ({
+			fromUserId,
+			toUserId: p.id,
+			note: 'Thank you',
+			taskId: t.id,
+			hiddenAt
+		});
+		db()
+			.insert(schema.thanks)
+			.values([row(ana.id), row(ana.id), row(tomas.id, T0)])
+			.run();
+		expect(q.listTasks(q.getViewer(ana.id)).done[0].thankedBy).toBe(1);
 	});
 });

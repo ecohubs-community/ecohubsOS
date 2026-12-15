@@ -117,6 +117,14 @@ export const TASK_COMMENT_RATE_LIMIT: RateLimitConfig = {
 	maxRequests: 30
 };
 
+// Thanks: one without ECO costs nothing and still posts to Discord, so the
+// daily ECO limit alone would not stop a flood.
+export const THANKS_RATE_LIMIT: RateLimitConfig = {
+	name: 'thanks',
+	windowMs: 60 * 60 * 1000,
+	maxRequests: 10
+};
+
 // Proof photos: one per request, so an assignee cannot fill the bucket.
 export const TASK_IMAGE_RATE_LIMIT: RateLimitConfig = {
 	name: 'task-image',

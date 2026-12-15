@@ -435,3 +435,15 @@ describe('task capabilities', () => {
 		expect(allowed('task.take', member({ status: 'standby' }))).toBe(false);
 	});
 });
+
+describe('giving ECO', () => {
+	it('is open to every active member, trial included, and hiding to stewards', () => {
+		for (const ctx of [trial(), member(), steward(), admin()])
+			expect(allowed('eco.spend', ctx)).toBe(true);
+		expect(allowed('eco.spend', member({ status: 'standby' }))).toBe(false);
+		expect(allowed('eco.spend', member({ status: 'exited' }))).toBe(false);
+		expect(allowed('thanks.hide', member())).toBe(false);
+		expect(allowed('thanks.hide', steward())).toBe(true);
+		expect(allowed('thanks.hide', steward({ status: 'standby' }))).toBe(false);
+	});
+});

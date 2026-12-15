@@ -3,9 +3,7 @@
 ## Purpose
 
 The eight states a task moves through, who may do what in each (`availableActions` in `$lib/tasks/actions.ts`, shared by the server and the pages), and how deadlines, takeovers and releases happen on read without a scheduler. Every transition is a guarded `UPDATE … WHERE state = ?`.
-
 ## Requirements
-
 ### Requirement: Eight task states
 
 A task SHALL be in exactly one of `open`, `taken`, `overdue`, `in_review`, `changes_requested`, `done`, `cancelled`, `archived`. A step whose "Starts after" steps are not all settled (done, cancelled, or archived after either) SHALL be `open` and shown as waiting; waiting SHALL be computed, never stored.
@@ -136,7 +134,7 @@ A member at Level 1 or above with `task.take`, who may take the task by "Who can
 
 ### Requirement: Cancel, reopen, archive, release
 
-The creator SHALL be able to cancel their own task while it is open and nobody holds it. A viewer with `task.manage` (Steward, Admin) SHALL be able to cancel a task in any state but `done`, `cancelled` and `archived`; release a task someone holds (`taken`, `overdue`, `changes_requested`) back to `open` without penalty; reopen a `cancelled` task (to `open`); archive a `done` or `cancelled` task. Cancelling SHALL clear the assignee and any takeover request without penalty. A `done` task SHALL never go back to open.
+The creator SHALL be able to cancel their own task while it is open and nobody holds it. A viewer with `task.manage` (Steward, Admin) SHALL be able to cancel a task in any state but `done`, `cancelled` and `archived`; release a task someone holds (`taken`, `overdue`, `changes_requested`) back to `open` without penalty; reopen a `cancelled` task (to `open`); archive a `done` or `cancelled` task. Cancelling SHALL clear the assignee and any takeover request without penalty, and SHALL return the boosts held on the task to the people who gave them. Reopening SHALL NOT take returned boosts again. A `done` task SHALL never go back to open.
 
 #### Scenario: A creator cancels an untaken task
 
@@ -152,6 +150,11 @@ The creator SHALL be able to cancel their own task while it is open and nobody h
 
 - **WHEN** a steward releases a task Jonas holds
 - **THEN** it is open again and Jonas's ECO is unchanged
+
+#### Scenario: A boosted task is cancelled
+
+- **WHEN** a steward cancels a task Ana boosted with 50 ECO
+- **THEN** Ana has her 50 ECO back in the same step
 
 ### Requirement: Creating a task or a task with steps
 
@@ -194,3 +197,4 @@ When a membership ends, every task the member holds (`taken`, `overdue`, `in_rev
 
 - **WHEN** a member holding a task in review exits
 - **THEN** the task is open with no assignee and no penalty entry exists for them
+

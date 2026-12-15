@@ -7,6 +7,7 @@
  * read in hours, where the time zone matters most.
  */
 
+import { FORMER_MEMBER } from '$lib/members';
 import type { TaskAudience, TaskState } from '$lib/tasks/types';
 
 /** dark: solid green, a call to act. green: pale green, going well. amber: late or needs changes. grey: everything else. */
@@ -97,6 +98,37 @@ export function waitsForLabel(steps: readonly number[]): string {
 export function joinAnd(items: readonly string[]): string {
 	if (items.length <= 1) return items.join('');
 	return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+}
+
+// ---------------------------------------------------------------------------
+// Boosts
+// ---------------------------------------------------------------------------
+
+/**
+ * Who boosted and how much, in two parts so a verb fits between them:
+ * "Ana and Tomás" + ", 25 ECO each"; "Ana" + ", 50 ECO"; and with different
+ * amounts "Ana (50 ECO) and Tomás (25 ECO)" + "".
+ */
+export function boostedBy(boosts: readonly { name: string; eco: number }[]): {
+	who: string;
+	amount: string;
+} {
+	const same = boosts.every((b) => b.eco === boosts[0].eco);
+	if (!same) return { who: joinAnd(boosts.map((b) => `${b.name} (${b.eco} ECO)`)), amount: '' };
+	return {
+		who: joinAnd(boosts.map((b) => b.name)),
+		amount: boosts.length ? `, ${boosts[0].eco} ECO${boosts.length > 1 ? ' each' : ''}` : ''
+	};
+}
+
+/** "+50 boosted", "+50 boosted by 2 people". */
+export function boostChip(eco: number, people: number): string {
+	return `+${eco} boosted${people > 1 ? ` by ${people} people` : ''}`;
+}
+
+/** "Thanked by 2 people". */
+export function thankedBy(people: number): string {
+	return `Thanked by ${people} ${people === 1 ? 'person' : 'people'}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -226,6 +258,7 @@ export function firstLine(md: string, max = 160): string {
 
 /** "Ana P.": the first name and the last name's initial, as cards show people. */
 export function shortName(name: string | null | undefined): string {
+	if (name === FORMER_MEMBER) return name;
 	const parts = (name ?? '').trim().split(/\s+/).filter(Boolean);
 	if (parts.length === 0) return 'Someone';
 	if (parts.length === 1) return parts[0];

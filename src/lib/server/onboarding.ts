@@ -102,6 +102,7 @@ export const VALID_SUBSTEP_IDS = [
 	'snapshot-read',
 	'snapshot-vote',
 	'puckstack-copy-id',
+	'puckstack-signup',
 	'offcoin-connect',
 	'forum-login',
 	'forum-read-latest',
@@ -111,7 +112,6 @@ export const VALID_SUBSTEP_IDS = [
 	'voting-vote',
 	// Current substeps
 	'manifesto-sign',
-	'puckstack-signup',
 	'discord-connect',
 	'discord-introduce',
 	'profile-setup'

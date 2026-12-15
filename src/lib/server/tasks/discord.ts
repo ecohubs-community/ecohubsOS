@@ -13,6 +13,7 @@ import { sendDiscordMessage } from '$lib/server/discord';
 import { appUrl } from '$lib/server/contact-emails';
 import { getSize, type TaskSize } from '$lib/tasks/sizes';
 import { taskPayout } from '$lib/tasks/payout';
+import { boostTotal, shownBoosts } from '$lib/server/tasks/boosts';
 import type { Created } from '$lib/server/tasks/service';
 
 /** Keep Discord from reading a title as formatting. */
@@ -99,7 +100,8 @@ export async function announceFinished(taskId: string): Promise<void> {
 	const pay = taskPayout({
 		base: task.rewardEco,
 		bonusEarned: task.bonusEarned,
-		wentOverdue: task.wentOverdue
+		wentOverdue: task.wentOverdue,
+		boosts: [boostTotal(shownBoosts([task]).get(task.id) ?? [])]
 	});
 	await sendDiscordMessage({
 		content: finishedMessage({

@@ -20,7 +20,11 @@ export function initials(name: string): string {
 	return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+/** Stands in for someone whose account is gone. Never shortened. */
+export const FORMER_MEMBER = 'A former member';
+
 export function firstName(name: string): string {
+	if (name === FORMER_MEMBER) return name;
 	return name.trim().split(/\s+/)[0] || name;
 }
 

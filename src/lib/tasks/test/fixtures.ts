@@ -49,6 +49,9 @@ export function detail(o: Partial<TaskDetail> = {}, actions: TaskAction[] = []):
 		createdAt: at(-14),
 		bonusEarned: false,
 		wentOverdue: false,
+		boostEco: 0,
+		boosterCount: 0,
+		thankedBy: 0,
 		actions: ['comment', ...actions],
 		blocked: null,
 		descriptionMd: 'Translate it',
@@ -58,6 +61,7 @@ export function detail(o: Partial<TaskDetail> = {}, actions: TaskAction[] = []):
 		reviews: [],
 		comments: [],
 		history: [],
+		boosters: [],
 		cancel: null,
 		approval: null,
 		...o

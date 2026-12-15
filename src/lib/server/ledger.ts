@@ -80,6 +80,11 @@ export class InsufficientBalanceError extends Error {
 		super(`Not enough ECO: needs ${needed}, has ${available}`);
 		this.name = 'InsufficientBalanceError';
 	}
+
+	/** For the person who tried to give more than they have. */
+	get memberMessage(): string {
+		return `You have ${this.available} ECO, so you can't give ${this.needed}.`;
+	}
 }
 
 function amount(value: number | undefined, label: string): number {
