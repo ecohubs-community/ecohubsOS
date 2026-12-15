@@ -1,11 +1,10 @@
 export type OnboardingProgress = Record<string, string>;
 
-export type ActionType = 'url' | 'email' | 'none' | 'app' | 'discord';
+export type ActionType = 'url' | 'email' | 'none' | 'discord';
 
 export interface SubStepAction {
 	type: ActionType;
 	url?: string;
-	appId?: string; // For 'app' type - opens an internal app in ecohubsOS
 	email?: {
 		to: string | string[];
 		subject: string;
@@ -109,30 +108,6 @@ export function createDefaultSteps(): Step[] {
 			]
 		},
 		{
-			id: 'puckstack',
-			title: 'Create Puckstack Account',
-			shortTitle: 'Puckstack',
-			icon: 'tabler:checklist',
-			description:
-				"Puckstack is a separate platform that ecohubs uses to organise community work. Tasks you take on (e.g. writing an article, helping with infrastructure, etc.) are tracked there and earn you XP and ECO tokens, which determine your member level over time and unlocks permissions in puckstack as well as in ecohubsOS. You'll create a free Puckstack account in the next step — sign in with Google or GitHub, no separate password.",
-			subSteps: [
-				{
-					id: 'puckstack-signup',
-					title: 'Sign up for Puckstack',
-					actions: [{ type: 'app', appId: 'puckstack-signup' }]
-				}
-				// `puckstack-copy-id` retired — the PuckstackSignup app now
-				// captures the Puckstack User ID server-side via the
-				// /invitations/auto-generate response and persists it to
-				// `users.puckstackUserId` automatically.
-				//
-				// `offcoin-connect` retired — at this point in onboarding the
-				// user has no wallet connected, so linking a wallet to
-				// Offcoin can't succeed. Wallet/Offcoin linking is handled
-				// later via the opt-in Wallet & Safe system apps.
-			]
-		},
-		{
 			id: 'discord',
 			title: 'Connect Discord & Join Community',
 			shortTitle: 'Discord',
@@ -153,6 +128,8 @@ export function createDefaultSteps(): Step[] {
 			]
 		}
 		// Removed steps:
+		//  - `puckstack` (puckstack-signup / puckstack-copy-id): tasks, ECO and
+		//    XP live in ecohubsOS now, so there is no second account to make.
 		//  - `discussions` (forum-login / forum-read-latest /
 		//    forum-howto-create): the discussions forum isn't in active
 		//    use yet.
@@ -223,6 +200,7 @@ export const RETIRED_SUBSTEP_IDS = [
 	'snapshot-request-rights',
 	'offcoin-connect',
 	'puckstack-copy-id',
+	'puckstack-signup',
 	'forum-login',
 	'forum-read-latest',
 	'forum-howto-create',
@@ -279,31 +257,6 @@ export function markStepCompleted(steps: Step[], stepId: string): Step[] {
 	return next;
 }
 
-/**
- * Mark a substep as completed by its ID (searches all steps)
- * Useful for app actions that complete asynchronously
- */
-export function markSubStepCompletedById(subStepId: string): void {
-	const steps = loadSteps();
-	for (const step of steps) {
-		if (!step.subSteps) continue;
-		const subStep = step.subSteps.find((s) => s.id === subStepId);
-		if (subStep) {
-			// markSubStepCompleted already calls saveSteps + syncStepToServer
-			markSubStepCompleted(steps, step.id, subStepId);
-			// Dispatch custom event so OnboardingCard can update its state
-			if (typeof window !== 'undefined') {
-				window.dispatchEvent(
-					new CustomEvent('onboarding-step-completed', {
-						detail: { stepId: step.id, subStepId }
-					})
-				);
-			}
-			return;
-		}
-	}
-}
-
 // --- Server sync utilities ---
 
 /**
@@ -357,14 +310,11 @@ export async function syncStepToServer(subStepId: string): Promise<void> {
 	}
 }
 
-export function getActionButton(
-	sub: SubStep
-): { label: string; type: ActionType; appId?: string } | null {
+export function getActionButton(sub: SubStep): { label: string; type: ActionType } | null {
 	if (!sub.actions || sub.actions.length === 0) return null;
 	const action = sub.actions[0];
 	if (action.type === 'url') return { label: 'Open Site', type: 'url' };
 	if (action.type === 'email') return { label: 'Request', type: 'email' };
-	if (action.type === 'app') return { label: 'Open', type: 'app', appId: action.appId };
 	if (action.type === 'discord') return { label: 'Connect', type: 'discord' };
 	if (action.type === 'none') return { label: 'Mark Done', type: 'none' };
 	return null;
@@ -372,12 +322,8 @@ export function getActionButton(
 
 /**
  * Perform an action for a sub-step
- * Note: 'app' type actions should be handled by the UI component (opens app in ecohubsOS)
- * This function returns 'app' for app actions so the caller can handle opening the app
  */
-export async function performAction(
-	sub: SubStep
-): Promise<'done' | 'error' | 'none' | 'app' | 'discord'> {
+export async function performAction(sub: SubStep): Promise<'done' | 'error' | 'none' | 'discord'> {
 	const action = sub.actions[0];
 	if (!action) return 'none';
 	if (action.type === 'url' && action.url) {
@@ -400,10 +346,6 @@ export async function performAction(
 		} catch {
 			return 'error';
 		}
-	}
-	if (action.type === 'app') {
-		// Return 'app' so the wizard opens the step's app in its inline frame
-		return 'app';
 	}
 	if (action.type === 'discord') {
 		// Return 'discord' so the caller can handle fetching the invite link

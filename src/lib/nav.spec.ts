@@ -39,7 +39,7 @@ describe('sidebar visibility', () => {
 	it('gives admins everything in the Organization group', () => {
 		const nav = ids(['EcoHubs Member', 'EcoHubs Admin']);
 		expect(nav.org).toEqual(['overview', 'onboarding', 'rewards']);
-		expect(nav.admin).toEqual(['members', 'feedback', 'logs']);
+		expect(nav.admin).toEqual(['members', 'feedback', 'transactions', 'logs']);
 	});
 });
 

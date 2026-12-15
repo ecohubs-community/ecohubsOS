@@ -47,10 +47,8 @@ export const user = sqliteTable('user', {
 	// one link, so grants, exits and level gates all followed the wrong member.
 	// Nullable, and SQLite treats NULLs as distinct, so unlinked accounts are fine.
 	puckstackUserId: text('puckstack_user_id').unique(),
-	// Active Puckstack invitation token while onboarding is in progress.
-	// Persisted across sessions so the verify step still works when the
-	// user closes the PuckstackSignup window between handleJoin and accept.
-	// Cleared once `puckstackUserId` is set.
+	// Puckstack invitation token from the old onboarding step. Nothing writes it
+	// any more; the column goes in the later cleanup migration.
 	puckstackInviteToken: text('puckstack_invite_token'),
 
 	// Discord link, written by the Discord OAuth callback. The id is what exit

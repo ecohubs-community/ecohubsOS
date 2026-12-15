@@ -68,6 +68,12 @@ export const ORG_NAV: NavItem[] = [
 export const ADMIN_NAV: NavItem[] = [
 	{ id: 'members', label: 'Manage members', href: '/org/members', requires: 'admin.apps' },
 	{ id: 'feedback', label: 'Feedback inbox', href: '/org/feedback', requires: 'admin.apps' },
+	{
+		id: 'transactions',
+		label: 'Transactions',
+		href: '/org/transactions',
+		requires: 'admin.apps'
+	},
 	{ id: 'logs', label: 'System logs', href: '/org/logs', requires: 'admin.apps' }
 ];
 
