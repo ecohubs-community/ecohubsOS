@@ -5,7 +5,7 @@
 
 import { POLICY } from '$lib/policy';
 import { isTaskSize, type TaskSize } from '$lib/tasks/sizes';
-import { isTaskAudience, type TaskAudience } from '$lib/tasks/types';
+import { IMAGE_NAME, isTaskAudience, type TaskAudience } from '$lib/tasks/types';
 
 export const LIMITS = {
 	title: { min: 4, max: 100 },
@@ -165,8 +165,7 @@ export interface ProofInput {
 	images: string[];
 }
 
-/** A proof image name: what the upload route returns, never a path. */
-export const IMAGE_NAME = /^[a-z0-9]+\.(webp|jpg)$/;
+export { IMAGE_NAME };
 
 export function isSafeLink(value: string): boolean {
 	if (value.length > LIMITS.link) return false;

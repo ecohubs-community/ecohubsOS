@@ -30,6 +30,13 @@ export type TaskAudience = (typeof TASK_AUDIENCES)[number];
 export const TASK_REVIEW_DECISIONS = ['approve', 'changes'] as const;
 export type TaskReviewDecision = (typeof TASK_REVIEW_DECISIONS)[number];
 
+/**
+ * A proof image name: what the upload route returns, never a path. Here rather
+ * than in `validation.ts` so plain-Node scripts (the Puckstack importer) can
+ * load it through `$lib/server/tasks/images`.
+ */
+export const IMAGE_NAME = /^[a-z0-9]+\.(webp|jpg)$/;
+
 /** States in which someone holds the task and counts it toward their limit. */
 export const IN_PROGRESS_STATES = ['taken', 'overdue', 'changes_requested'] as const;
 
