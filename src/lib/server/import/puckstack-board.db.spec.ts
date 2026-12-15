@@ -113,6 +113,16 @@ describe('imported tasks on the board', () => {
 			'Moved over from Puckstack'
 		]);
 
+		// Gwen has no account, so no payment is on record; the page works it out.
+		expect(detail.approval).toMatchObject({ paidEco: undefined });
+		current.client
+			.prepare(
+				`UPDATE task_events SET metadata = json_set(metadata, '$.paidEco', 113)
+				 WHERE task_id = 'S1' AND action = 'approved'`
+			)
+			.run();
+		expect(q.taskDetail('S1', q.getViewer(me.id))!.approval?.paidEco).toBe(113);
+
 		const list = q.listTasks(q.getViewer(me.id));
 		expect(list.done.map((c) => c.id)).toEqual(['S1']);
 		expect(

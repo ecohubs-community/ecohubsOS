@@ -8,7 +8,7 @@
 
 import { POLICY, xpFromEco } from '$lib/policy';
 import { getSize } from '$lib/tasks/sizes';
-import { onTimeExtra, penaltyFor, taskPayout } from '$lib/tasks/payout';
+import { onTimeExtra, penaltyFor, settledPayout, taskPayout } from '$lib/tasks/payout';
 import type { TaskAction } from '$lib/tasks/actions';
 import type { TaskDetail, ViewerSummary } from '$lib/tasks/view';
 import { xpForLevel } from '$lib/utils/balances.utils';
@@ -399,7 +399,7 @@ export function situationFor(
 		}
 
 		case 'done': {
-			const pay = taskPayout({
+			const pay = settledPayout(task.approval?.paidEco, {
 				base,
 				bonusEarned: task.bonusEarned,
 				wentOverdue: task.wentOverdue
@@ -416,6 +416,11 @@ export function situationFor(
 			);
 			s.tag = { label: 'Done', tone: 'green' };
 			const rows: PaidRow[] = [{ label: 'For the task', value: `${base} ECO` }];
+			if (pay.adjustedEco !== 0)
+				rows.push({
+					label: 'Adjusted on Puckstack',
+					value: `${pay.adjustedEco > 0 ? '+' : '−'}${Math.abs(pay.adjustedEco)} ECO`
+				});
 			if (pay.onTimeEco > 0)
 				rows.push({ label: 'Finished on time', value: `+${pay.onTimeEco} ECO` });
 			if (pay.lateEco > 0) rows.push({ label: 'Finished late', value: `−${pay.lateEco} ECO` });

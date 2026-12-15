@@ -80,6 +80,11 @@ One `ActionBox` component SHALL render, from `availableActions` and the task, th
 - **WHEN** anyone opens a done task paid on time
 - **THEN** the box lists For the task, Finished on time and Paid to <name> with ECO and XP
 
+#### Scenario: Done on Puckstack
+
+- **WHEN** anyone opens an imported done task whose recorded payment differs from the worked-out one
+- **THEN** the box lists For the task, Adjusted on Puckstack and Paid to <name> with the recorded ECO and the XP that ECO gives
+
 ### Requirement: Sending your work from a phone
 
 "I'm done, here's what I did" SHALL open a form titled "Here's what I did" with a "What did you do?" box, Take a photo, From your photos and A link, and a note that photos are made smaller and their location removed. On a phone the Send it in button SHALL stay fixed at the bottom of the screen.

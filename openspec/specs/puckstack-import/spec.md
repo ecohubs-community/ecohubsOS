@@ -191,6 +191,20 @@ The importer SHALL NOT write `ledger_entries`, `user.eco` or `user.xp`, and SHAL
 - **WHEN** the importer imports approved tasks and a completed quest
 - **THEN** `ledger_entries` and every user's `eco` and `xp` are unchanged
 
+### Requirement: Finished tasks keep what was paid
+
+The importer SHALL read, from the rows the Offcoin import wrote, the ECO the assignee was paid for a task and store it as `paidEco` on the task's last approval event. The report SHALL show each payment, how many finished tasks have one, and name every finished task without one.
+
+#### Scenario: Paid with a bonus and a late cut
+
+- **WHEN** Offcoin paid 507 ECO for a finished task of 450 ECO
+- **THEN** its last approval event holds `paidEco` 507 and the report says "paid 507 ECO"
+
+#### Scenario: No payment found
+
+- **WHEN** a finished task has no Offcoin payment in the ledger
+- **THEN** no `paidEco` is stored and the report says "NO PAYMENT FOUND in the ledger"
+
 ### Requirement: Safe to run twice
 
 The importer SHALL key every row it writes on its Puckstack source id (task, quest, comment, history row, dispute) and SHALL skip rows already present without changing them, so a second run against the same databases adds nothing and keeps edits made after the first.

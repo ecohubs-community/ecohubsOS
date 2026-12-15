@@ -26,6 +26,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import type { Database } from 'better-sqlite3';
 import { createResolver, type TargetUser } from './identity.ts';
+import { TOKEN_TX } from './offcoin.ts';
 import {
 	assembleDescription,
 	plainToMarkdown,
@@ -99,6 +100,8 @@ export interface TaskLine {
 	to: TaskState;
 	size: TaskSize;
 	rewardEco: number;
+	/** What Offcoin paid the assignee for it; null when the ledger has no such row. */
+	paidEco: number | null;
 	creator: string;
 	assignee: string | null;
 	status: RowStatus;
@@ -594,6 +597,7 @@ interface PlannedTask {
 	events: EventRow[];
 	proofs: ProofRow[];
 	dependsOn: string[];
+	paidEco: number | null;
 	creator: string;
 	assignee: string | null;
 }
@@ -751,6 +755,13 @@ export async function importPuckstack(opts: PuckstackImportOptions): Promise<Puc
 
 	// --- 4. Tasks ----------------------------------------------------------------
 	const planned: PlannedTask[] = [];
+	const selectPaid = target.prepare(
+		`SELECT sum(eco) AS eco FROM ledger_entries
+		 WHERE user_id = ? AND kind = 'import' AND source_type = ? AND reason = ?`
+	);
+	/** Offcoin names the task only in the reason of its ECO row. */
+	const paidFor = (userId: string, taskId: string) =>
+		(selectPaid.get(userId, TOKEN_TX, `Task completed: ${taskId}`) as { eco: number | null }).eco;
 	for (const t of ps.tasks) {
 		if (!TASK_ID.test(t.id)) {
 			problems.push(`Task ${t.id}: id does not fit the board's task id rule`);
@@ -943,6 +954,11 @@ export async function importPuckstack(opts: PuckstackImportOptions): Promise<Puc
 		}
 		commentRows.sort((a, b) => a.created_at - b.created_at);
 
+		// Puckstack's payout rules can't be repeated from the flags above, so the
+		// approval keeps the payment the Offcoin import brought into the ledger.
+		const paidEco = assigneePerson?.userId ? paidFor(assigneePerson.userId, t.id) : null;
+		const lastApproval = history.filter((h) => mapAction(h.action) === 'approved').at(-1);
+
 		// History and proofs.
 		const eventRows: EventRow[] = [];
 		const proofRows: ProofRow[] = [];
@@ -958,6 +974,7 @@ export async function importPuckstack(opts: PuckstackImportOptions): Promise<Puc
 			} else if (action === 'given_back') {
 				meta.late = Number(original.penalty) > 0;
 			}
+			if (h === lastApproval && paidEco !== null) meta.paidEco = paidEco;
 			meta.puckstack = { action: h.action, metadata: original };
 			eventRows.push({
 				id: h.id,
@@ -1021,6 +1038,7 @@ export async function importPuckstack(opts: PuckstackImportOptions): Promise<Puc
 			events: eventRows,
 			proofs: proofRows,
 			dependsOn: dependsOn.get(t.id) ?? [],
+			paidEco,
 			creator: label(creatorPerson),
 			assignee: assigneePerson ? label(assigneePerson) : null
 		});
@@ -1238,6 +1256,7 @@ export async function importPuckstack(opts: PuckstackImportOptions): Promise<Puc
 						to: p.row.state,
 						size: p.row.size,
 						rewardEco: p.row.reward_eco,
+						paidEco: p.paidEco,
 						creator: p.creator,
 						assignee: p.assignee,
 						status,
@@ -1390,6 +1409,10 @@ export function formatReport(r: PuckstackReport): string {
 	);
 	out.push(`Puckstack states: ${fmtCounts(r.counts.source)}`);
 	out.push(`Board states:     ${fmtCounts(r.counts.target)}`);
+	const done = r.tasks.filter((t) => t.to === 'done');
+	out.push(
+		`Finished tasks with their payment in the ledger: ${done.filter((t) => t.paidEco !== null).length} of ${done.length}`
+	);
 
 	out.push('', `People (${r.people.length}):`);
 	for (const p of r.people) {
@@ -1409,7 +1432,13 @@ export function formatReport(r: PuckstackReport): string {
 	for (const t of r.tasks) {
 		const step = t.group ? ` step ${(t.stepIndex ?? 0) + 1} of ${t.group}` : '';
 		out.push(`  ${mark(t.status)}${t.id} "${t.title}"${step}`);
-		out.push(`        ${t.from} → ${t.to}, ${t.size} ${t.rewardEco} ECO`);
+		const paid =
+			t.paidEco !== null
+				? `, paid ${t.paidEco} ECO`
+				: t.to === 'done'
+					? ', NO PAYMENT FOUND in the ledger'
+					: '';
+		out.push(`        ${t.from} → ${t.to}, ${t.size} ${t.rewardEco} ECO${paid}`);
 		out.push(`        posted by ${t.creator}${t.assignee ? `; assignee ${t.assignee}` : ''}`);
 		if (t.dependsOn.length) out.push(`        starts after ${t.dependsOn.join(', ')}`);
 		for (const p of t.proofs) {

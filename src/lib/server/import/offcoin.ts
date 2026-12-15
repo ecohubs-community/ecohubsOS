@@ -122,7 +122,7 @@ interface OffcoinTx {
 	created_at: number;
 }
 
-const TOKEN_TX = 'offcoin_token_tx';
+export const TOKEN_TX = 'offcoin_token_tx';
 const XP_TX = 'offcoin_xp_tx';
 const MEMBER_SOURCE = 'offcoin_member';
 const EXITED_SOURCE = 'offcoin_import_exited';

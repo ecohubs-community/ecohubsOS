@@ -1078,6 +1078,41 @@ describe('importPuckstack: money, reruns, dry runs and the report', () => {
 		expect(text).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/);
 	});
 
+	it('keeps what Offcoin paid on the last approval, and only for that person and task', async () => {
+		seedEverything();
+		ps.history('A', 'approved', 'p-ana', T0 + 5 * DAY, {}, 'hA4');
+		const pay = target.client.prepare(
+			`INSERT INTO ledger_entries (id, user_id, eco, xp, kind, source_type, source_id, reason, created_at)
+			 VALUES (?, ?, ?, 0, ?, 'offcoin_token_tx', ?, ?, ?)`
+		);
+		pay.run('l1', ben.id, 113, 'import', 'tx1', 'Task completed: A', T0);
+		pay.run('l2', ben.id, 7, 'import', 'tx2', 'Task completed: B', T0);
+		pay.run('l3', ana.id, 50, 'import', 'tx3', 'Task completed: A', T0);
+		pay.run('l4', ben.id, 900, 'grant', 'tx4', 'Task completed: A', T0);
+
+		const report = await run();
+
+		expect(report.problems).toEqual([]);
+		const paid = all("SELECT id, metadata FROM task_events WHERE task_id = 'A'").flatMap((e) => {
+			const meta = JSON.parse(e.metadata as string);
+			return 'paidEco' in meta ? [[e.id, meta.paidEco]] : [];
+		});
+		expect(paid).toEqual([['hA4', 113]]);
+		const text = formatReport(report);
+		expect(text).toContain('approved → done, easy 100 ECO, paid 113 ECO');
+		expect(text).toContain('Finished tasks with their payment in the ledger: 1 of 1');
+	});
+
+	it('says so when a finished task has no payment in the ledger', async () => {
+		seedEverything();
+
+		const text = formatReport(await run());
+
+		expect(text).toContain('approved → done, easy 100 ECO, NO PAYMENT FOUND in the ledger');
+		expect(text).toContain('Finished tasks with their payment in the ledger: 0 of 1');
+		expect(all("SELECT 1 FROM task_events WHERE metadata LIKE '%paidEco%'")).toEqual([]);
+	});
+
 	it('lists every task, group, proof, image, comment and event in the report', async () => {
 		seedEverything();
 

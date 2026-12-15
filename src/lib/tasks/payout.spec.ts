@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bonusShares, groupBonusFor, penaltyFor, taskPayout } from './payout';
+import { bonusShares, groupBonusFor, penaltyFor, settledPayout, taskPayout } from './payout';
 import { xpFromEco } from '$lib/policy';
 
 describe('taskPayout', () => {
@@ -28,6 +28,32 @@ describe('taskPayout', () => {
 		expect(p.eco).toBe(200);
 		expect(p.xp).toBe(188);
 		expect(p.boostEco).toBe(75);
+	});
+});
+
+describe('settledPayout', () => {
+	const late = { base: 450, bonusEarned: false, wentOverdue: true };
+
+	it('is the worked-out payout when nothing is on record, or the record agrees', () => {
+		for (const recorded of [undefined, null, 405])
+			expect(settledPayout(recorded, late)).toEqual({ ...taskPayout(late), adjustedEco: 0 });
+	});
+
+	it('goes by the record when it differs, with one adjustment instead of the parts', () => {
+		expect(settledPayout(507, late)).toEqual({
+			eco: 507,
+			xp: 761,
+			taskEco: 507,
+			onTimeEco: 0,
+			lateEco: 0,
+			boostEco: 0,
+			adjustedEco: 57
+		});
+		expect(settledPayout(0, late)).toMatchObject({ eco: 0, xp: 0, adjustedEco: -450 });
+	});
+
+	it('adds boosts on top of the record, and no XP for them', () => {
+		expect(settledPayout(507, { ...late, boosts: [20] })).toMatchObject({ eco: 527, xp: 761 });
 	});
 });
 
