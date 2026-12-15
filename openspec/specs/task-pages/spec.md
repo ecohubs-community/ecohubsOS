@@ -75,15 +75,15 @@ One `ActionBox` component SHALL render, from `availableActions` and the task, th
 - **WHEN** the assignee opens their taken task with 4 days left
 - **THEN** the box says "4 days left", "Finish by <date> for 25 ECO more.", a dark "I'm done, here's what I did" button, and More reveals "I can't finish it"
 
-#### Scenario: Done
-
-- **WHEN** anyone opens a done task paid on time
-- **THEN** the box lists For the task, Finished on time and Paid to <name> with ECO and XP
-
 #### Scenario: Done on Puckstack
 
 - **WHEN** anyone opens an imported done task whose recorded payment differs from the worked-out one
 - **THEN** the box lists For the task, Adjusted on Puckstack and Paid to <name> with the recorded ECO and the XP that ECO gives
+
+#### Scenario: Done
+
+- **WHEN** anyone opens a done task paid on time
+- **THEN** the box lists For the task, Finished on time and Paid to <name> with ECO and XP
 
 ### Requirement: Sending your work from a phone
 

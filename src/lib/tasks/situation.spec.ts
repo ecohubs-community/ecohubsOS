@@ -227,27 +227,6 @@ describe('the action box, case by case', () => {
 		expect(s.primary).toMatchObject({ action: 'submit', label: 'Send it again' });
 	});
 
-	it('done', () => {
-		const s = situationFor(
-			detail({
-				state: 'done',
-				assignee: JONAS,
-				bonusEarned: true,
-				approval: { reviewer: LEA, at: '2026-12-15T10:00:00Z' }
-			}),
-			me,
-			NOW
-		);
-		expect(s.headline).toBe('Done, and Jonas was paid');
-		expect(s.line).toBe('Lea checked it on Dec 15 and said it looks good.');
-		expect(s.paid?.rows).toEqual([
-			{ label: 'For the task', value: '100 ECO' },
-			{ label: 'Finished on time', value: '+25 ECO' }
-		]);
-		expect(s.paid?.total).toBe('125 ECO · 188 XP');
-		expect(s.paid?.to).toBe('Paid to Jonas');
-	});
-
 	it.each([
 		[113, '+13 ECO', '113 ECO · 170 XP'],
 		[90, '−10 ECO', '90 ECO · 135 XP']
@@ -267,6 +246,27 @@ describe('the action box, case by case', () => {
 			{ label: 'Adjusted on Puckstack', value: adjusted }
 		]);
 		expect(s.paid?.total).toBe(total);
+	});
+
+	it('done', () => {
+		const s = situationFor(
+			detail({
+				state: 'done',
+				assignee: JONAS,
+				bonusEarned: true,
+				approval: { reviewer: LEA, at: '2026-12-15T10:00:00Z' }
+			}),
+			me,
+			NOW
+		);
+		expect(s.headline).toBe('Done, and Jonas was paid');
+		expect(s.line).toBe('Lea checked it on Dec 15 and said it looks good.');
+		expect(s.paid?.rows).toEqual([
+			{ label: 'For the task', value: '100 ECO' },
+			{ label: 'Finished on time', value: '+25 ECO' }
+		]);
+		expect(s.paid?.total).toBe('125 ECO · 188 XP');
+		expect(s.paid?.to).toBe('Paid to Jonas');
 	});
 
 	it('cancelled', () => {
