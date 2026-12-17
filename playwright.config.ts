@@ -54,7 +54,7 @@ export default defineConfig(
 						BETTER_AUTH_SECRET: secret,
 						BETTER_AUTH_URL: origin,
 						VITE_PUBLIC_APP_URL: origin,
-						// Placeholders: no mail, forum or login provider is reached.
+						// Placeholders: no mail or login provider is reached.
 						SMTP_HOST: '127.0.0.1',
 						SMTP_PORT: '1',
 						SMTP_USER: 'x',
@@ -62,8 +62,6 @@ export default defineConfig(
 						SMTP_SECURE: 'false',
 						EMAIL_FROM: 'e2e@example.test',
 						EMAIL_FROM_NAME: 'e2e',
-						FLARUM_API_URL: 'http://127.0.0.1:1',
-						FLARUM_API_KEY: 'x',
 						AUTHENTIK_ISSUER_URL: 'http://127.0.0.1:1/application/o/x/',
 						AUTHENTIK_CLIENT_ID: 'x',
 						AUTHENTIK_CLIENT_SECRET: 'x'
