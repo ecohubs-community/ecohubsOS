@@ -75,6 +75,16 @@ describe('publishBuild', () => {
 		expect(readdirSync(at('history'))).toHaveLength(3);
 	});
 
+	it('keeps the live files when another build replaced the one it published', () => {
+		build('a');
+		publish();
+		rmSync(at('live'), { recursive: true });
+		write('live', { 'index.js': 'hand', 'server/chunks/page-hand.js': 'hand' });
+		build('b');
+		publish();
+		expect(existsSync(at('live/server/chunks/page-hand.js'))).toBe(true);
+	});
+
 	it('orders builds by number, so the tenth does not count as older than the ninth', () => {
 		for (let i = 1; i <= 12; i++) {
 			build(`v${i}`);

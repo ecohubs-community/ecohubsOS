@@ -53,7 +53,10 @@ Pushes to other branches also reach Plesk, but the script sees that `main`
 hasn't moved and does nothing. If install or build fails, `build/` is not
 touched and the previous version keeps running.
 
-**Never build straight into `build/` on the server.** The old process answers
+**Never build straight into `build/` on the server.** That includes Plesk: under
+**Node.js → Deployment → Deployment Steps**, "Install dependencies" and "Run the
+build script" must stay off, or Plesk builds again right after the script and the
+app goes down for some seconds. The old process answers
 for some more seconds after a deploy and loads its code piece by piece, so it
 breaks when those files disappear. For the same reason `build/` keeps the hashed
 files of the last ten builds, which also keeps tabs opened before a deploy
