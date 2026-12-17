@@ -3,8 +3,12 @@
  *
  * Drawing it into a canvas and encoding it again drops its metadata (EXIF,
  * including the GPS position of where it was taken). The server refuses
- * anything but WebP or JPEG, so where the browser can't encode WebP — older
+ * anything but WebP or JPEG, so where the browser can't encode WebP —
  * Safari hands back a PNG instead — this falls back to JPEG.
+ *
+ * Safari's JPEGs need one more step: Apple's encoder writes a small EXIF block
+ * of its own (colour space and size) into every JPEG, even from a bare canvas,
+ * and the server refuses any EXIF. `stripJpegMetadata` takes it out again.
  */
 
 const QUALITY = 0.85;
@@ -29,6 +33,35 @@ function loadImage(file: Blob): Promise<HTMLImageElement> {
 	});
 }
 
+/** APPn segments that affect how a JPEG looks: JFIF, ICC profile, Adobe colour transform. */
+const KEEP_APP = [0xe0, 0xe2, 0xee];
+
+/**
+ * The same JPEG without its metadata segments (EXIF, XMP, IPTC, comments). The
+ * pixels are untouched. Anything that doesn't parse is returned as it came; the
+ * server has the last word on it.
+ */
+export async function stripJpegMetadata(blob: Blob): Promise<Blob> {
+	const b = new Uint8Array(await blob.arrayBuffer());
+	if (b[0] !== 0xff || b[1] !== 0xd8) return blob;
+	const kept: BlobPart[] = [b.slice(0, 2)];
+	let i = 2;
+	while (i + 4 <= b.length && b[i] === 0xff) {
+		const marker = b[i + 1];
+		// Start of Scan: the image data follows, no more headers to filter.
+		if (marker === 0xda) {
+			kept.push(b.slice(i));
+			return new Blob(kept, { type: blob.type });
+		}
+		const end = i + 2 + ((b[i + 2] << 8) | b[i + 3]);
+		const isApp = marker >= 0xe0 && marker <= 0xef;
+		const isComment = marker === 0xfe;
+		if (!isComment && (!isApp || KEEP_APP.includes(marker))) kept.push(b.slice(i, end));
+		i = end;
+	}
+	return blob;
+}
+
 /**
  * At most `maxSize` px on the long side, as WebP, or JPEG where WebP can't be
  * encoded. `quality` (0–1) trades size for detail; proof photos use less than
@@ -51,7 +84,7 @@ export async function scaleImage(file: Blob, maxSize: number, quality = QUALITY)
 	ctx.fillStyle = '#fff';
 	ctx.fillRect(0, 0, canvas.width, canvas.height);
 	const jpeg = await toBlob(canvas, 'image/jpeg', quality);
-	if (jpeg?.type === 'image/jpeg') return jpeg;
+	if (jpeg?.type === 'image/jpeg') return stripJpegMetadata(jpeg);
 	throw new Error('Encoding failed');
 }
 

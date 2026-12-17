@@ -286,7 +286,7 @@ export function checkImage(
 		return {
 			ok: false,
 			message:
-				'That photo still carries metadata (EXIF or XMP), which can include where it was taken. Save it again without metadata and retry.'
+				'That photo still carries metadata (EXIF or XMP), which can include where it was taken. Reload the page and try again. If it keeps happening, tell us through Send feedback.'
 		};
 	}
 	return {
