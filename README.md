@@ -60,7 +60,10 @@ files of the last ten builds, which also keeps tabs opened before a deploy
 working. The lists are in `tmp/builds/`.
 
 **Secrets are read at runtime** from `$env/dynamic/private`. ESLint refuses
-`$env/static/private`, because it writes the value into the build. `build/` is
+`$env/static/private`, because it writes the value into the build. So every
+setting the app needs, including all `SMTP_*` and `EMAIL_FROM*` ones, has to be
+in the domain's **Node.js** settings in Plesk; the server's own settings file is
+only read by scripts and the build. `build/` is
 also the domain's web folder, so nginx has to answer 404 for `/server/` and for
 `index.js`, `handler.js`, `env.js` and `shims.js` at the top level. That rule is
 in the same place as the one for the videos below.

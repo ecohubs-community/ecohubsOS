@@ -91,8 +91,12 @@ export function publishBuild(next, live, history, keep = KEEP) {
 	let names = lists();
 	let number = names.length > 0 ? parseInt(names[names.length - 1]) : 0;
 	/** @param {string[]} content */
-	const record = (content) =>
-		writeFileSync(join(history, `${++number}.json`), JSON.stringify(content.filter(isHashed)));
+	const record = (content) => {
+		// Renamed when complete: a half-written list would break every later deploy.
+		const path = join(history, `${++number}.json`);
+		writeFileSync(`${path}.writing`, JSON.stringify(content.filter(isHashed)));
+		renameSync(`${path}.writing`, path);
+	};
 
 	// The first run has no list of what is live now, and that is what's running.
 	if (names.length === 0) record(list(live));
