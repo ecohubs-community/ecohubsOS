@@ -1,12 +1,5 @@
-import {
-	SMTP_HOST,
-	SMTP_PASSWORD,
-	SMTP_USER,
-	SMTP_SECURE,
-	SMTP_PORT,
-	EMAIL_FROM,
-	EMAIL_FROM_NAME
-} from '$env/static/private';
+// Read at runtime: `$env/static/private` would write the password into the build.
+import { env } from '$env/dynamic/private';
 import nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import { emailLogger } from '$lib/server/logger';
@@ -18,11 +11,11 @@ export function getEmailTransporter(): Transporter {
 		return transporter;
 	}
 
-	const smtpHost = SMTP_HOST || 'localhost';
-	const smtpPort = parseInt(SMTP_PORT || '1025');
-	const smtpSecure = SMTP_SECURE === 'true';
-	const smtpUser = SMTP_USER || '';
-	const smtpPassword = SMTP_PASSWORD || '';
+	const smtpHost = env.SMTP_HOST || 'localhost';
+	const smtpPort = parseInt(env.SMTP_PORT || '1025');
+	const smtpSecure = env.SMTP_SECURE === 'true';
+	const smtpUser = env.SMTP_USER || '';
+	const smtpPassword = env.SMTP_PASSWORD || '';
 
 	// Determine if we should use secure (SSL/TLS) or STARTTLS
 	// Port 465 = SSL/TLS (secure: true)
@@ -76,8 +69,8 @@ export interface SendEmailResult {
 export async function sendEmail(options: SendEmailOptions): Promise<SendEmailResult> {
 	const transporter = getEmailTransporter();
 
-	const emailFrom = EMAIL_FROM || 'noreply@ecohubs.community';
-	const emailFromName = EMAIL_FROM_NAME || 'EcoHubs Community';
+	const emailFrom = env.EMAIL_FROM || 'noreply@ecohubs.community';
+	const emailFromName = env.EMAIL_FROM_NAME || 'EcoHubs Community';
 
 	const info = (await transporter.sendMail({
 		from: `"${emailFromName}" <${emailFrom}>`,

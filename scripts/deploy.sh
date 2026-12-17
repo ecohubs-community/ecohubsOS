@@ -3,7 +3,9 @@
 # folder (os.ecohubs.community → Git → "Deployment actions"); a push to main
 # reaches Plesk through the GitHub webhook.
 #
-# It installs dependencies, builds and restarts the app. It does NOT touch the
+# It installs dependencies, builds into build-next/, moves that build into place
+# (scripts/publish-build.mjs) and restarts the app. The running app keeps its
+# files until then, so nobody sees an error page. It does NOT touch the
 # database: migrations are applied by hand with `sqlite3 -bail` (see the header
 # of drizzle/0002 onward). Apply a migration before pushing code that needs it.
 #
@@ -13,8 +15,8 @@
 #
 #     FORCE=1 bash scripts/deploy.sh
 #
-# If install or build fails, the restart is skipped and the app keeps running
-# the version it already has loaded. Output is appended to logs/deploy.log.
+# If install or build fails, the live build/ stays untouched and the app keeps
+# running the version it has. Output is appended to logs/deploy.log.
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,7 +48,10 @@ fi
 
 log "building ${COMMIT:0:7}"
 pnpm install --frozen-lockfile
-pnpm build
+rm -rf build-next
+BUILD_DIR=build-next pnpm build
+node scripts/publish-build.mjs build-next build tmp/builds
+rm -rf build-next
 touch tmp/restart.txt
 echo "$COMMIT" > tmp/deployed-commit
 log "done, app restarting on ${COMMIT:0:7}"

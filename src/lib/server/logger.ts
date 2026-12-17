@@ -64,7 +64,6 @@ export const emailLogger = logger.child({ module: 'email' });
 export const walletLogger = logger.child({ module: 'wallet' });
 export const safeLogger = logger.child({ module: 'safe' });
 export const discordLogger = logger.child({ module: 'discord' });
-export const flarumLogger = logger.child({ module: 'flarum' });
 export const ghostLogger = logger.child({ module: 'ghost' });
 export const offcoinLogger = logger.child({ module: 'offcoin' });
 export const ledgerLogger = logger.child({ module: 'ledger' });

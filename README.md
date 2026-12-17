@@ -45,11 +45,25 @@ itself**, usually within a minute:
 1. A GitHub webhook tells Plesk about the push.
 2. Plesk pulls `main` into `/var/www/vhosts/ecohubs.community/os.ecohubs.community`.
 3. Plesk's deployment action runs [`scripts/deploy.sh`](scripts/deploy.sh):
-   `pnpm install --frozen-lockfile`, `pnpm build`, then `touch tmp/restart.txt`.
+   it installs dependencies, builds into `build-next/`, moves that build into
+   `build/` with [`scripts/publish-build.mjs`](scripts/publish-build.mjs), then
+   touches `tmp/restart.txt`.
 
 Pushes to other branches also reach Plesk, but the script sees that `main`
-hasn't moved and does nothing. If install or build fails, the app is not
-restarted and keeps running the previous version.
+hasn't moved and does nothing. If install or build fails, `build/` is not
+touched and the previous version keeps running.
+
+**Never build straight into `build/` on the server.** The old process answers
+for some more seconds after a deploy and loads its code piece by piece, so it
+breaks when those files disappear. For the same reason `build/` keeps the hashed
+files of the last ten builds, which also keeps tabs opened before a deploy
+working. The lists are in `tmp/builds/`.
+
+**Secrets are read at runtime** from `$env/dynamic/private`. ESLint refuses
+`$env/static/private`, because it writes the value into the build. `build/` is
+also the domain's web folder, so nginx has to answer 404 for `/server/` and for
+`index.js`, `handler.js`, `env.js` and `shims.js` at the top level. That rule is
+in the same place as the one for the videos below.
 
 - **Log:** `logs/deploy.log` in the app folder. Plesk also shows the last run
   under the domain's **Git** page.
