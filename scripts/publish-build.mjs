@@ -98,8 +98,14 @@ export function publishBuild(next, live, history, keep = KEEP) {
 		renameSync(`${path}.writing`, path);
 	};
 
-	// The first run has no list of what is live now, and that is what's running.
-	if (names.length === 0) record(list(live));
+	/** @param {string} name @returns {string[]} */
+	const read = (name) => JSON.parse(readFileSync(join(history, name), 'utf8'));
+
+	// The app may be running from a build this script didn't make: on the first
+	// run, or when something else built straight into the live folder.
+	const listed = new Set(names.flatMap(read));
+	const current = list(live);
+	if (current.some((file) => isHashed(file) && !listed.has(file))) record(current);
 
 	let added = 0;
 	for (const file of files.sort((a, b) => order(a) - order(b))) {
@@ -117,7 +123,7 @@ export function publishBuild(next, live, history, keep = KEEP) {
 	for (const name of names.slice(0, -keep)) rmSync(join(history, name));
 	const wanted = new Set(files);
 	for (const name of names.slice(-keep)) {
-		for (const file of JSON.parse(readFileSync(join(history, name), 'utf8'))) wanted.add(file);
+		for (const file of read(name)) wanted.add(file);
 	}
 
 	let removed = 0;
