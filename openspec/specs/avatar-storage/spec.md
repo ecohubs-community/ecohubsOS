@@ -125,3 +125,8 @@ The avatar pickers (profile editor and onboarding) SHALL send WebP, and fall bac
 
 - **WHEN** the canvas returns a PNG for a WebP request
 - **THEN** the picker re-encodes as JPEG and uploads that
+
+#### Scenario: Safari adds EXIF of its own
+
+- **WHEN** the browser's JPEG encoder writes an EXIF block into the re-encoded photo
+- **THEN** the picker removes it before uploading, and the server accepts the photo
